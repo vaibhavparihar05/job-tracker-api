@@ -1,0 +1,33 @@
+name: Auto-merge
+
+# Enables GitHub auto-merge (squash) for Dependabot PRs and PRs explicitly
+# labelled "automerge". GitHub only completes the merge once every required
+# check has passed, so a failing CI build is never merged.
+#
+# One-time repo setup by the owner: Settings -> General -> Pull Requests ->
+# tick "Allow auto-merge". Optionally also protect main with a required
+# status check (the CI "build" job) so auto-merge waits for CI.
+#
+# This workflow intentionally never checks out PR code; it only calls the
+# GitHub CLI, which keeps pull_request_target safe here.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable-auto-merge:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' ||
+      contains(github.event.pull_request.labels.*.name, 'automerge')
+    steps:
+      - name: Enable auto-merge (squash)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"
