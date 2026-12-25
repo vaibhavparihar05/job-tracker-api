@@ -9,6 +9,9 @@ authentication so each user only ever sees their own applications.
 > **Status:** actively developed, v0.1. The backend below is implemented and
 > tested; the roadmap section lists what is planned next. There is no public
 > deployment yet — run it locally with Docker Compose in one command.
+> Cloud design is scaffolded (Terraform, gated CD) at ₹0; see
+> [ARCHITECTURE.md](ARCHITECTURE.md), [COST.md](COST.md) and
+> [CHANGELOG.md](CHANGELOG.md).
 
 Built by [Vaibhav Parihar](https://github.com/vaibhavparihar05) ·
 [LinkedIn](https://www.linkedin.com/in/vaibhav-parihar-83b3b7217)
@@ -52,8 +55,24 @@ security, database migrations, testing and CI.
 - Email follow-up reminders
 - Refresh tokens and password reset
 - CSV import/export of applications
-- Deployment to a free-tier host with a live demo link
+- Cloud deployment (Phase 3: Terraform ALB/ECS/RDS design scaffolded in
+  `terraform/`, manual gated CD in `.github/workflows/cd.yml`; deploys only
+  after explicit approval + billing alerts) with a live demo link
 - Testcontainers integration tests against real PostgreSQL
+
+## Cloud platform (phased, ₹0 so far)
+
+1. **Docker + local** — Compose with healthchecks, restart policies,
+   memory limits, Actuator liveness/readiness, JSON logs. ✅
+2. **Terraform + CI/CD scaffolding** — ALB/HTTPS → ECS Fargate → RDS
+   design in `terraform/`, CI builds the image, CD is manual and gated
+   (cannot deploy or spend). ✅ scaffolded, nothing applied
+3. **Cloud deploy + monitoring** — only after explicit approval and
+   billing alerts; secrets via SSM, GitHub OIDC, CloudWatch alarms.
+4. **Screenshots / live demo polish** — after Phase 3.
+
+Details: [ARCHITECTURE.md](ARCHITECTURE.md) · [COST.md](COST.md) ·
+[terraform/README.md](terraform/README.md)
 
 ## Tech stack
 

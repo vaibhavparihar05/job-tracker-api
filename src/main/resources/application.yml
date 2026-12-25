@@ -1,4 +1,6 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   application:
     name: job-tracker-api
   datasource:
@@ -18,6 +20,7 @@ spring:
 
 server:
   port: ${PORT:8080}
+  shutdown: graceful
   error:
     include-message: never
     include-stacktrace: never
@@ -39,6 +42,27 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+info:
+  app:
+    name: job-tracker-api
+    description: Spring Boot job application tracker API
+    version: 0.1.0
 
 springdoc:
   swagger-ui:

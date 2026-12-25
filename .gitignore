@@ -12,3 +12,10 @@ target/
 .project
 
 .DS_Store
+
+# Terraform (never commit state or real variable values)
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+terraform/crash.log

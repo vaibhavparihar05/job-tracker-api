@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Structured single-line console logs (JSON-shaped) for container/cloud
+     log collectors. No extra dependency; fields are escaped by Logback's
+     pattern layout for the common cases. Set LOG_FORMAT=text for local
+     human-readable logs. -->
+<configuration>
+  <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="job-tracker-api"/>
+  <property name="LOG_FORMAT" value="${LOG_FORMAT:-json}"/>
+
+  <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>{"ts":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","thread":"%thread","app":"${appName}","msg":"%replace(%msg){'"','\"'}"}%replace(%ex){'\n','\\n'}%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="CONSOLE_TEXT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n%ex</pattern>
+    </encoder>
+  </appender>
+
+  <springProfile name="local">
+    <root level="INFO">
+      <appender-ref ref="CONSOLE_TEXT"/>
+    </root>
+  </springProfile>
+  <springProfile name="!local">
+    <root level="INFO">
+      <appender-ref ref="CONSOLE_JSON"/>
+    </root>
+  </springProfile>
+</configuration>
