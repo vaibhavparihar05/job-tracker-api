@@ -1,0 +1,36 @@
+name: CD (manual, gated)
+
+# MANUAL ONLY. This workflow never runs on push/PR and, as committed,
+# cannot deploy or spend money: it builds the image and stops.
+# Phase 3 (cloud deploy) requires Vaibhav's explicit approval, billing
+# alerts, and uncommenting/wiring the guarded deploy job below with
+# OIDC-based cloud credentials stored as GitHub secrets — never in code.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_no_deploy:
+        description: "Type BUILD_ONLY to confirm this run only builds the image"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    if: inputs.confirm_no_deploy == 'BUILD_ONLY'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image (no push, no deploy)
+        run: docker build -t job-tracker-api:manual-${{ github.sha }} .
+      - name: Report
+        run: echo "Image built locally in runner only. Nothing pushed, nothing deployed, ₹0 spent."
+
+  # deploy:
+  #   # DISABLED until Phase 3 approval. When enabled:
+  #   # - environment: production (required reviewers in GitHub settings)
+  #   # - OIDC role assumption (no long-lived cloud keys)
+  #   # - push image to registry, update service, verify /actuator/health/readiness
+  #   # - automatic rollback on failed health check
