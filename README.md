@@ -214,7 +214,10 @@ command on every push and pull request to `main`.
 
 - **CI** (`.github/workflows/ci.yml`) builds and tests on push/PR to `main`.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly update PRs for Maven
-  dependencies and GitHub Actions.
+  dependencies and GitHub Actions. Major-version bumps of Spring Boot and
+  springdoc are ignored there and reviewed manually instead — springdoc 3.x
+  targets Spring Boot 4, while this app runs Spring Boot 3.3.x, so an
+  auto-merged major bump could break the API docs at runtime.
 - **Auto-merge** (`.github/workflows/auto-merge.yml`) enables squash
   auto-merge for Dependabot PRs and PRs labelled `automerge`. GitHub only
   completes the merge after required checks pass, so failing builds are never

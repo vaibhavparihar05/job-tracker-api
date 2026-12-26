@@ -3,6 +3,21 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-26 — Dependabot major-version guardrail
+
+- **What:** `.github/dependabot.yml` now ignores major-version updates for
+  `org.springdoc:*` and `org.springframework.boot:*`; README automation
+  notes explain why. Dependabot PR #7 (springdoc 2.6.0 → 3.3.0) closed as
+  incompatible.
+- **Why:** springdoc 3.x is built for Spring Boot 4, while this app runs
+  Spring Boot 3.3.5. With auto-merge enabled for Dependabot PRs, an
+  unreviewed major framework bump is exactly the kind of change that must
+  not merge on green checks alone. Minor/patch updates still flow weekly.
+- **Tests:** Dependabot config validated as YAML locally; no application
+  code changed, CI on push confirms the repo still builds.
+- **Next:** Plan the Spring Boot 4 upgrade as its own reviewed change
+  (Boot + springdoc together), not as a drive-by dependency bump.
+
 ## 2026-12-25 — Cloud platform Phase 1 hardening + Phase 2 scaffolding
 
 - **What:** Compose healthchecks for app+DB, restart policies, memory

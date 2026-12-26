@@ -8,6 +8,14 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    # Major framework jumps are reviewed manually, never auto-merged:
+    # springdoc 3.x targets Spring Boot 4, while this app runs Boot 3.3.x
+    # (see PR #7, closed as incompatible). Minor/patch updates still flow.
+    ignore:
+      - dependency-name: "org.springdoc:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
