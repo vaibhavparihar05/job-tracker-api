@@ -60,14 +60,17 @@ origin to the backend's `CORS_ALLOWED_ORIGINS`).
 
 ```bash
 npm run dev        # dev server with HMR on :5173
-npm test           # Vitest unit tests (follow-up rules, salary/date formatting)
+npm test           # Vitest: unit + component tests (jsdom + Testing Library)
 npm run build      # tsc typecheck + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
-Verified 2026-12-27: `npm install` clean, **5/5 tests passed**,
-`npm run build` succeeded (JS ≈ 283 kB, ≈ 89 kB gzip), and
-`npm run preview` served the app shell with HTTP 200.
+Verified 2026-12-27: `npm install` clean, **22/22 tests passed**
+(follow-up/salary formatting, API client token expiry + 401 handling,
+board status menu incl. optimistic rollback, form validation incl.
+backend `fieldErrors`), `npm run build` succeeded
+(JS ≈ 283 kB, ≈ 89 kB gzip), and `npm run preview` served the app
+shell with HTTP 200.
 
 ## Notes / honest limits
 

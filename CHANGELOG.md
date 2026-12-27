@@ -3,6 +3,27 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Frontend component tests (5 → 22 tests)
+
+- **What:** Vitest + jsdom + Testing Library setup (`vitest.config.ts`,
+  `src/test-setup.ts`). New tests: API client — token save/expiry
+  clearing, tampered session, Bearer header, 401 with token clears
+  session + fires unauthorized event, 401 without token (bad login)
+  does not, backend `fieldErrors` propagation, network-failure mapping;
+  board — card/column rendering, status-menu move calls PATCH with
+  confirmation notice, optimistic rollback + error on PATCH failure,
+  empty state; application form — required fields, job-URL scheme,
+  salary max-below-min and negative salary, backend `fieldErrors`
+  rendered per field, trimmed submit with blanks as null + navigation.
+- **Why:** Auth expiry/401 and the board's optimistic update are the
+  frontend behaviours most likely to break silently; they now have
+  regression tests, not just formatting unit tests.
+- **Tests:** `npm test` **22/22 passed** (4 files); `npm run build`
+  (tsc + Vite) succeeded, bundle unchanged (test files not shipped).
+  Dev dependencies added: `@testing-library/react`, `jsdom`.
+- **Next:** Screenshots once frontend + backend run together; ₹0
+  hosting decision for a live demo.
+
 ## 2026-12-27 — Backend test expansion (16 → 37 tests)
 
 - **What:** 21 new tests. Service: ownership 404 on update/delete/status
