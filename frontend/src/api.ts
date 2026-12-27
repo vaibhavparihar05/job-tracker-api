@@ -12,6 +12,10 @@ import type {
   InterviewQuestionInput,
   PrepChecklistItem,
   PrepSummary,
+  Contact,
+  ContactInput,
+  ContactsSummary,
+  ReferralStatus,
   StatsResponse,
   StatusHistoryEntry,
 } from './types';
@@ -307,5 +311,38 @@ export const api = {
     return request(`/api/applications/${applicationId}/prep/checklist/defaults`, {
       method: 'POST',
     });
+  },
+
+  /** Contacts with referral-pipeline counts; optional status/search filters. */
+  contacts(status?: ReferralStatus | '', search?: string): Promise<ContactsSummary> {
+    const query = new URLSearchParams();
+    if (status) query.set('status', status);
+    if (search?.trim()) query.set('search', search.trim());
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return request(`/api/contacts${suffix}`);
+  },
+
+  createContact(input: ContactInput): Promise<Contact> {
+    return request('/api/contacts', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  updateContact(id: number, input: ContactInput): Promise<Contact> {
+    return request(`/api/contacts/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  },
+
+  updateReferralStatus(
+    id: number,
+    referralStatus: ReferralStatus,
+    lastContactedDate?: string | null,
+    followUpDate?: string | null,
+  ): Promise<Contact> {
+    return request(`/api/contacts/${id}/referral-status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ referralStatus, lastContactedDate, followUpDate }),
+    });
+  },
+
+  deleteContact(id: number): Promise<void> {
+    return request(`/api/contacts/${id}`, { method: 'DELETE' });
   },
 };

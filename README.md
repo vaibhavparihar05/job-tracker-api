@@ -80,10 +80,21 @@ security, database migrations, testing and CI.
   `.../prep/checklist` (Flyway `V4`, cascade-deletes with the
   application). Honest label: confidence/practiced are self-reported.
   Frontend: `/applications/:id/prep` page linked from the edit view.
+- **Contacts & referrals** — networking contacts (name, company, title,
+  email, LinkedIn, relationship, notes) optionally linked to one of your
+  applications, with a referral pipeline
+  (`NOT_ASKED → ASKED → AGREED → REFERRED`, plus `DECLINED` /
+  `NO_RESPONSE`), last-contacted and follow-up dates, and follow-ups-due
+  counting (settled asks excluded). `GET /api/contacts?status=&search=`
+  returns contacts + pipeline counts; full CRUD plus
+  `PATCH /api/contacts/{id}/referral-status` (Flyway `V5`; deleting an
+  application keeps the contact, link set null). Honest label: status and
+  dates are self-reported; nothing is sent to contacts. Frontend:
+  `/contacts` page.
 - **Validation & consistent errors** — Bean Validation on DTOs and a global
   exception handler returning one JSON error shape, including per-field errors.
 - **Database migrations** — PostgreSQL schema managed by Flyway
-  (`V1` users, `V2` job applications, `V3` status history, `V4` interview prep); Hibernate
+  (`V1` users, `V2` job applications, `V3` status history, `V4` interview prep, `V5` contacts); Hibernate
   runs in `validate` mode.
 - **API docs** — Swagger UI / OpenAPI with a Bearer-auth scheme.
 - **Health endpoint** — Spring Boot Actuator `/actuator/health`.
@@ -172,6 +183,14 @@ All endpoints except `/api/auth/**`, Swagger and `/actuator/health` require an
 | PUT | `/api/applications/{id}` | Replace one application |
 | PATCH | `/api/applications/{id}/status` | Move to a new pipeline status |
 | DELETE | `/api/applications/{id}` | Delete (204) |
+| GET | `/api/applications/{id}/prep` | Interview prep summary (questions + checklist) |
+| POST/PUT/DELETE | `/api/applications/{id}/prep/questions[/{qid}]` | Question bank CRUD |
+| POST/PUT/PATCH/DELETE | `/api/applications/{id}/prep/checklist[/{itemId}]` | Checklist CRUD + toggle + defaults seed |
+| GET | `/api/contacts` | Contacts + referral counts — `?status=&search=` |
+| POST | `/api/contacts` | Add a contact, optionally linked to an application (201) |
+| PUT | `/api/contacts/{id}` | Replace a contact |
+| PATCH | `/api/contacts/{id}/referral-status` | Move referral status, stamp dates |
+| DELETE | `/api/contacts/{id}` | Delete (204) |
 | GET | `/actuator/health` | Health check |
 | GET | `/swagger-ui.html` | Interactive API docs |
 

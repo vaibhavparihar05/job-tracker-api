@@ -3,6 +3,39 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Contacts & referrals (networking tracker)
+
+- **What:** Backend `contact` package: owner-scoped contacts CRUD
+  (`GET/POST/PUT/DELETE /api/contacts`, `?status=&search=` filters over
+  name/company/title) optionally linked to one of the owner's
+  applications (another user's application id → 404, never a link),
+  referral pipeline `NOT_ASKED/ASKED/AGREED/REFERRED/DECLINED/
+  NO_RESPONSE` with quick `PATCH /api/contacts/{id}/referral-status`
+  (optionally stamping last-contacted/follow-up dates), summary counts
+  per status, follow-ups due (date reached, settled REFERRED/DECLINED
+  excluded) and linked count. Flyway `V5` adds `contacts` (deleting an
+  application keeps the contact with the link set null; deleting the
+  user cascades). Frontend: `/contacts` page + nav link — pipeline line,
+  due badges, filters, add/edit/delete form with application picker,
+  per-contact referral-status select.
+- **Why:** Referral networking was happening on LinkedIn with no record
+  of who was asked, who agreed, or who to follow up — the tracker knew
+  applications but not the people behind referrals.
+- **Honest label:** Referral status and dates are self-reported;
+  nothing is sent to contacts by this app (stated in API note, README
+  and on the page).
+- **Tests:** Backend 77 → 90 by `@Test` count (8 service + 5 MockMvc:
+  pipeline/due/linked aggregation, status+search filters, trim/default/
+  link, cross-user application 404 with no save, missing-contact 404s,
+  status-move date stamping, delete, due-rule units, validation field
+  errors, unauthenticated rejection). `mvn` cannot run in the authoring
+  sandbox (Maven Central egress blocked), so GitHub CI is the real
+  backend check, including Flyway V5. Frontend **52/52 passed**
+  (47 + 5 contacts page tests, actually run), `npm run build` succeeded
+  (JS 315.56 kB / 95.47 kB gzip).
+- **Next:** Confirm CI green; numbers refresh (90 backend + 52
+  frontend) on portfolio/profile.
+
 ## 2026-12-27 — Interview prep (question bank + checklist per application)
 
 - **What:** Backend `prep` package: `GET /api/applications/{id}/prep`

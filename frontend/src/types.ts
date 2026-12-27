@@ -246,3 +246,67 @@ export interface PrepSummary {
   /** Honest-label note: confidence/practiced are self-reported. */
   note: string;
 }
+
+export const REFERRAL_STATUSES = [
+  'NOT_ASKED',
+  'ASKED',
+  'AGREED',
+  'REFERRED',
+  'DECLINED',
+  'NO_RESPONSE',
+] as const;
+
+export type ReferralStatus = (typeof REFERRAL_STATUSES)[number];
+
+export const REFERRAL_STATUS_LABELS: Record<ReferralStatus, string> = {
+  NOT_ASKED: 'Not asked yet',
+  ASKED: 'Referral asked',
+  AGREED: 'Agreed to refer',
+  REFERRED: 'Referred',
+  DECLINED: 'Declined',
+  NO_RESPONSE: 'No response',
+};
+
+/** Backend ContactResponse. */
+export interface Contact {
+  id: number;
+  applicationId: number | null;
+  applicationCompany: string | null;
+  applicationRole: string | null;
+  name: string;
+  company: string | null;
+  title: string | null;
+  email: string | null;
+  linkedinUrl: string | null;
+  relationship: string | null;
+  referralStatus: ReferralStatus;
+  lastContactedDate: string | null;
+  followUpDate: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContactInput {
+  name: string;
+  company: string | null;
+  title: string | null;
+  email: string | null;
+  linkedinUrl: string | null;
+  relationship: string | null;
+  referralStatus: ReferralStatus;
+  lastContactedDate: string | null;
+  followUpDate: string | null;
+  applicationId: number | null;
+  notes: string | null;
+}
+
+/** Backend ContactsSummaryResponse from GET /api/contacts. */
+export interface ContactsSummary {
+  contacts: Contact[];
+  byReferralStatus: Partial<Record<ReferralStatus, number>>;
+  followUpsDue: number;
+  linkedToApplication: number;
+  /** Honest-label note: self-reported; nothing is sent to contacts. */
+  note: string;
+}

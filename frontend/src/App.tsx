@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { FollowUpsPage } from './pages/FollowUpsPage';
 import { InterviewPrepPage } from './pages/InterviewPrepPage';
 import { RemindersPage } from './pages/RemindersPage';
+import { ContactsPage } from './pages/ContactsPage';
 
 function RequireAuth() {
   const { user } = useAuth();
@@ -41,6 +42,7 @@ function Shell() {
               <NavLink to="/follow-ups">Follow-ups</NavLink>
               <NavLink to="/reminders">Reminders</NavLink>
               <NavLink to="/analytics">Analytics</NavLink>
+              <NavLink to="/contacts">Contacts</NavLink>
             </nav>
             <div className="user-box">
               <span className="user-name" title={user.email}>
@@ -91,6 +93,7 @@ export function App() {
           <Route path="/follow-ups" element={<FollowUpsPage />} />
           <Route path="/reminders" element={<RemindersPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/contacts" element={<ContactsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
