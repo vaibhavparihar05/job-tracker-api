@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
@@ -18,6 +19,8 @@ import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.user.AppUser;
 import com.vaibhav.jobtracker.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -385,5 +388,120 @@ class JobApplicationServiceTest {
         ArgumentCaptor<JobApplication> captor = ArgumentCaptor.forClass(JobApplication.class);
         verify(applicationRepository).save(captor.capture());
         assertThat(captor.getValue().getNotes()).isEqualTo("=SUM(A1:A2) is not a formula here");
+    }
+
+    private JobApplication analyticsApp(
+            long id, ApplicationStatus status, LocalDate applied, String location,
+            String salaryMin, String salaryMax, Instant updatedAt) {
+        JobApplication app = ownedApplication(id, status);
+        app.setAppliedDate(applied);
+        app.setLocation(location);
+        app.setSalaryMin(salaryMin == null ? null : new BigDecimal(salaryMin));
+        app.setSalaryMax(salaryMax == null ? null : new BigDecimal(salaryMax));
+        ReflectionTestUtils.setField(app, "updatedAt", updatedAt);
+        return app;
+    }
+
+    @Test
+    void analyticsFunnelIsReachedStageSnapshotWithHonestNote() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        List<JobApplication> apps = List.of(
+                analyticsApp(1, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 21), "Pune", null, null, now),
+                analyticsApp(2, ApplicationStatus.SCREENING, LocalDate.of(2026, 12, 21), "Pune", null, null, now),
+                analyticsApp(3, ApplicationStatus.INTERVIEW, LocalDate.of(2026, 12, 22), "Remote", null, null, now),
+                analyticsApp(4, ApplicationStatus.OFFER, LocalDate.of(2026, 12, 23), "Remote", null, null, now),
+                analyticsApp(5, ApplicationStatus.REJECTED, LocalDate.of(2026, 12, 23), null, null, null, now));
+
+        AnalyticsResponse result =
+                JobApplicationService.computeAnalytics(apps, LocalDate.of(2026, 12, 27), now);
+
+        assertThat(result.totalApplications()).isEqualTo(5);
+        assertThat(result.funnel().applied()).isEqualTo(5);
+        assertThat(result.funnel().screening()).isEqualTo(3);
+        assertThat(result.funnel().interview()).isEqualTo(2);
+        assertThat(result.funnel().offer()).isEqualTo(1);
+        assertThat(result.funnel().appliedToScreeningRate()).isEqualTo(0.6);
+        assertThat(result.funnel().screeningToInterviewRate())
+                .isCloseTo(2.0 / 3.0, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(result.funnel().interviewToOfferRate()).isEqualTo(0.5);
+        assertThat(result.funnel().appliedToOfferRate()).isEqualTo(0.2);
+        assertThat(result.note()).contains("current statuses only");
+    }
+
+    @Test
+    void analyticsWeeklyBucketsZeroFilledAndLocationsGrouped() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        // 2026-12-27 is a Sunday; its ISO week starts Monday 2026-12-21.
+        List<JobApplication> apps = List.of(
+                analyticsApp(1, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 21), "Pune", null, null, now),
+                analyticsApp(2, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 27), " pune ", null, null, now),
+                analyticsApp(3, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 14), "Remote", null, null, now),
+                analyticsApp(4, ApplicationStatus.APPLIED, LocalDate.of(2026, 9, 1), "Oldtown", null, null, now));
+
+        AnalyticsResponse result =
+                JobApplicationService.computeAnalytics(apps, LocalDate.of(2026, 12, 27), now);
+
+        assertThat(result.applicationsPerWeek()).hasSize(8);
+        assertThat(result.applicationsPerWeek().get(7).weekStart())
+                .isEqualTo(LocalDate.of(2026, 12, 21));
+        assertThat(result.applicationsPerWeek().get(7).count()).isEqualTo(2);
+        assertThat(result.applicationsPerWeek().get(6).count()).isEqualTo(1);
+        assertThat(result.applicationsPerWeek().get(0).count()).isZero();
+        assertThat(result.topLocations()).hasSize(3);
+        assertThat(result.topLocations().get(0).location()).isEqualTo("Pune");
+        assertThat(result.topLocations().get(0).count()).isEqualTo(2);
+    }
+
+    @Test
+    void analyticsSalaryMediansAndStaleActiveOnly() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        List<JobApplication> apps = List.of(
+                analyticsApp(1, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 1), "Pune",
+                        "300000", "500000", now.minus(Duration.ofDays(20))),
+                analyticsApp(2, ApplicationStatus.INTERVIEW, LocalDate.of(2026, 12, 2), "Pune",
+                        "400000", "700000", now.minus(Duration.ofDays(14))),
+                analyticsApp(3, ApplicationStatus.SCREENING, LocalDate.of(2026, 12, 3), "Pune",
+                        "500000", null, now.minus(Duration.ofDays(13))),
+                analyticsApp(4, ApplicationStatus.REJECTED, LocalDate.of(2026, 11, 1), "Pune",
+                        null, "900000", now.minus(Duration.ofDays(60))));
+
+        AnalyticsResponse result =
+                JobApplicationService.computeAnalytics(apps, LocalDate.of(2026, 12, 27), now);
+
+        assertThat(result.salary().withSalaryMin()).isEqualTo(3);
+        assertThat(result.salary().medianSalaryMin()).isEqualByComparingTo("400000");
+        assertThat(result.salary().withSalaryMax()).isEqualTo(3);
+        assertThat(result.salary().medianSalaryMax()).isEqualByComparingTo("700000");
+        assertThat(result.salary().lowestSalaryMin()).isEqualByComparingTo("300000");
+        assertThat(result.salary().highestSalaryMax()).isEqualByComparingTo("900000");
+        // 20d and exactly-14d active are stale; 13d is not; rejected never is.
+        assertThat(result.staleCount()).isEqualTo(2);
+        assertThat(result.staleApplications()).extracting(
+                AnalyticsResponse.StaleApplication::id).containsExactly(1L, 2L);
+        assertThat(result.staleApplications().get(0).daysSinceUpdate()).isEqualTo(20);
+    }
+
+    @Test
+    void analyticsEmptyIsZeroesAndNullRates() {
+        AnalyticsResponse result = JobApplicationService.computeAnalytics(
+                List.of(), LocalDate.of(2026, 12, 27), Instant.parse("2026-12-27T10:00:00Z"));
+
+        assertThat(result.totalApplications()).isZero();
+        assertThat(result.funnel().appliedToScreeningRate()).isNull();
+        assertThat(result.applicationsPerWeek()).hasSize(8);
+        assertThat(result.topLocations()).isEmpty();
+        assertThat(result.salary().medianSalaryMin()).isNull();
+        assertThat(result.staleCount()).isZero();
+    }
+
+    @Test
+    void analyticsScopesToOwner() {
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of(ownedApplication(1L, ApplicationStatus.APPLIED)));
+
+        AnalyticsResponse result = service.analytics("vaibhav@example.com");
+
+        assertThat(result.totalApplications()).isEqualTo(1);
+        verify(applicationRepository).findByOwnerIdOrderByAppliedDateDescIdDesc(1L);
     }
 }

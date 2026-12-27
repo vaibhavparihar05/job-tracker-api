@@ -100,3 +100,40 @@ export interface ImportReport {
   skippedDuplicates: number;
   errors: { row: number; message: string }[];
 }
+
+/** Backend AnalyticsResponse from GET /api/applications/analytics. */
+export interface AnalyticsResponse {
+  generatedAt: string;
+  totalApplications: number;
+  funnel: {
+    applied: number;
+    screening: number;
+    interview: number;
+    offer: number;
+    appliedToScreeningRate: number | null;
+    screeningToInterviewRate: number | null;
+    interviewToOfferRate: number | null;
+    appliedToOfferRate: number | null;
+  };
+  applicationsPerWeek: { weekStart: string; count: number }[];
+  topLocations: { location: string; count: number }[];
+  salary: {
+    withSalaryMin: number;
+    medianSalaryMin: number | null;
+    withSalaryMax: number;
+    medianSalaryMax: number | null;
+    lowestSalaryMin: number | null;
+    highestSalaryMax: number | null;
+  };
+  staleCount: number;
+  staleApplications: {
+    id: number;
+    company: string;
+    role: string;
+    status: ApplicationStatus;
+    updatedAt: string;
+    daysSinceUpdate: number;
+  }[];
+  /** Honest-label note from the backend (snapshot, not historical conversion). */
+  note: string;
+}

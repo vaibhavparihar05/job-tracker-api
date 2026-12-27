@@ -338,3 +338,13 @@ h2 { margin-top: 0; font-size: 1.15rem; }
 }
 .import-preview p { margin: 0; }
 .import-errors { margin: 0.5rem 0 0; padding-left: 1.25rem; color: var(--danger); }
+
+/* Analytics */
+.analytics-rates { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.analytics-note { margin-top: 0.75rem; font-size: 0.9rem; }
+.weekly-chart { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.5rem; align-items: end; height: 180px; }
+.weekly-bar-wrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 0.35rem; }
+.weekly-bar { display: block; width: min(44px, 80%); background: var(--accent, #2563eb); border-radius: 6px 6px 0 0; min-height: 4px; }
+.weekly-count { font-weight: 600; }
+.weekly-label { font-size: 0.72rem; color: var(--muted, #666); text-align: center; }
+.stale-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 0; }

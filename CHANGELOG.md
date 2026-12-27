@@ -3,6 +3,43 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Analytics (funnel, weekly volume, stale)
+
+- **What:** Backend `GET /api/applications/analytics` (owner-scoped,
+  computed from the owner's rows): reached-stage funnel
+  (applied → screening → interview → offer) with stage-to-stage and
+  overall conversion rates (null when a denominator is 0), applications
+  per ISO week for the last 8 weeks (Monday start, zero-filled), top 5
+  locations (case-insensitive grouping), salary medians/span over rows
+  that carry figures, and stale active applications (APPLIED/SCREENING/
+  INTERVIEW with `updatedAt` 14+ days old — `updatedAt` already existed
+  via `@PreUpdate`; list capped at 20, oldest first, with total count).
+  Frontend: `/analytics` page (nav link added) with pure-CSS funnel/
+  location bars, 8-week column chart with an aria-label summary, salary
+  medians, and stale list linking to each application; loading/empty/
+  error states like every page.
+- **Why:** Stats counts say where things stand; analytics say whether the
+  hunt is converting and which applications have gone quiet — the two
+  questions a job seeker actually asks weekly.
+- **Honest label:** The funnel is a snapshot from *current* statuses —
+  there is no status-history table, so a rejected-after-interview
+  application counts in the total but cannot be credited to the stages it
+  passed. Rates are a floor, not true historical conversion; the API
+  `note` field and the page both say so. A status-history table is the
+  real fix and stays roadmap.
+- **Tests:** Frontend `npm test` **31/31 passed** (4 new: funnel rates +
+  snapshot note, stale list/edit link, empty state, error state);
+  `npm run build` succeeded (JS 292.04 kB / 90.70 kB gzip). Backend 6 new
+  tests (45 → 51 by `@Test` count: funnel arithmetic, weekly buckets +
+  location grouping, salary medians + stale boundary at exactly 14 days,
+  empty-store null rates, owner scoping, controller JSON). `mvn` still
+  cannot run in the build sandbox (Maven Central egress blocked; offline
+  run fails on the uncached Spring Boot parent POM) — GitHub CI is the
+  real backend check; the new DTO was compiled standalone with javac.
+- **Next:** Confirm CI green (51 backend tests); status-history table if
+  true conversion tracking is wanted; screenshots once frontend + backend
+  run together.
+
 ## 2026-12-27 — CSV export/import
 
 - **What:** Backend `GET /api/applications/export.csv` (owner-scoped,

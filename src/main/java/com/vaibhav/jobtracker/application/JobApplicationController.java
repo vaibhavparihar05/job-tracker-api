@@ -1,5 +1,6 @@
 package com.vaibhav.jobtracker.application;
 
+import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
@@ -69,6 +70,13 @@ public class JobApplicationController {
         return applicationService.stats(user.getUsername());
     }
 
+
+    @GetMapping("/analytics")
+    @Operation(summary = "Funnel, weekly volume, locations, salary and stale analytics "
+            + "(snapshot from current statuses)")
+    public AnalyticsResponse analytics(@AuthenticationPrincipal UserDetails user) {
+        return applicationService.analytics(user.getUsername());
+    }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
     @Operation(summary = "Download your applications as CSV")

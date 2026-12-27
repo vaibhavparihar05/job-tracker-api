@@ -1,5 +1,6 @@
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ApplicationFormPage } from './pages/ApplicationFormPage';
 import { ApplicationsPage } from './pages/ApplicationsPage';
 import { AuthPage } from './pages/AuthPage';
@@ -36,6 +37,7 @@ function Shell() {
               <NavLink to="/applications">Applications</NavLink>
               <NavLink to="/board">Board</NavLink>
               <NavLink to="/follow-ups">Follow-ups</NavLink>
+              <NavLink to="/analytics">Analytics</NavLink>
             </nav>
             <div className="user-box">
               <span className="user-name" title={user.email}>
@@ -83,6 +85,7 @@ export function App() {
           <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
           <Route path="/board" element={<BoardPage />} />
           <Route path="/follow-ups" element={<FollowUpsPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

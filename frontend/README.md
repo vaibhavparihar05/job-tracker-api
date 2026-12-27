@@ -21,6 +21,7 @@ no mock data and no feature the API does not support.
 | `/applications/new` | Create an application | `POST /api/applications` |
 | `/applications/:id/edit` | Edit an application | `GET` + `PUT /api/applications/{id}` |
 | `/board` | Pipeline board by status; drag a card or use its status menu (keyboard-friendly) | `GET /api/applications` (paged through), `PATCH /api/applications/{id}/status` |
+| `/analytics` | Funnel + conversion, 8-week volume bars, top locations, salary medians, stale applications (pure CSS bars, no charts library) | `GET /api/applications/analytics` |
 | `/follow-ups` | Due now, due in the next 14 days, and open applications with no follow-up date | Derived client-side from `GET /api/applications` — there is no follow-ups endpoint; the due rule matches the backend stats query (date reached, status not OFFER/REJECTED/WITHDRAWN) |
 
 Every page has loading, empty and error states; backend validation errors
@@ -65,19 +66,21 @@ npm run build      # tsc typecheck + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
-Verified 2026-12-27: `npm install` clean, **27/27 tests passed**
+Verified 2026-12-27: `npm install` clean, **31/31 tests passed**
 (follow-up/salary formatting, API client token expiry + 401 handling,
 board status menu incl. optimistic rollback, form validation incl.
 backend `fieldErrors`, CSV import dialog dry-run preview flow, CSV
-export/import API client), `npm run build` succeeded
-(JS ≈ 287 kB, ≈ 90 kB gzip).
+export/import API client, analytics page funnel/stale/empty/error),
+`npm run build` succeeded (JS ≈ 292 kB, ≈ 91 kB gzip).
 
 ## Notes / honest limits
 
 - Salary is shown as a plain number because the API stores no currency.
 - Board and follow-up views page through the list API at 100 per page;
   fine at personal scale, not a substitute for a dedicated endpoint.
-- No charts library or email reminders yet — those stay on the roadmap.
+- Analytics charts are pure CSS bars (no charts library); the funnel is a
+  current-status snapshot, not historical conversion — the page shows the
+  backend's honest-label note. No email reminders yet.
 - CSV import is capped at 1,000 rows per file by the backend; duplicates
   (same company + role + applied date) are skipped, never overwritten.
 - Accessibility: labelled controls, visible focus, skip link, 44px touch

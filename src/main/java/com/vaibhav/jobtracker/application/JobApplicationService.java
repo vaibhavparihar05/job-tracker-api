@@ -2,6 +2,7 @@ package com.vaibhav.jobtracker.application;
 
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
+import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
@@ -9,16 +10,23 @@ import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.user.AppUser;
 import com.vaibhav.jobtracker.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -94,6 +102,140 @@ public class JobApplicationService {
                 owner.getId(), LocalDate.now(), CLOSED_STATUSES);
         return new StatsResponse(
                 applicationRepository.countByOwnerId(owner.getId()), byStatus, followUpsDue);
+    }
+
+
+    static final int ANALYTICS_WEEKS = 8;
+    static final int STALE_AFTER_DAYS = 14;
+    private static final int STALE_LIST_CAP = 20;
+    private static final int TOP_LOCATIONS_CAP = 5;
+    private static final List<ApplicationStatus> ACTIVE_STATUSES = List.of(
+            ApplicationStatus.APPLIED,
+            ApplicationStatus.SCREENING,
+            ApplicationStatus.INTERVIEW);
+
+    /**
+     * Analytics over the owner's applications. Computed in memory from the
+     * owner's rows — right-sized for a personal tracker; a shared deployment
+     * would push these aggregates into SQL.
+     */
+    @Transactional(readOnly = true)
+    public AnalyticsResponse analytics(String ownerEmail) {
+        AppUser owner = requireUser(ownerEmail);
+        List<JobApplication> apps =
+                applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(owner.getId());
+        return computeAnalytics(apps, LocalDate.now(), Instant.now());
+    }
+
+    static AnalyticsResponse computeAnalytics(
+            List<JobApplication> apps, LocalDate today, Instant now) {
+        long screening = countStatus(apps, ApplicationStatus.SCREENING);
+        long interview = countStatus(apps, ApplicationStatus.INTERVIEW);
+        long offer = countStatus(apps, ApplicationStatus.OFFER);
+        // Reached-stage snapshot: an application now at INTERVIEW has also
+        // passed screening; one now REJECTED/WITHDRAWN cannot be credited to
+        // stages it may have passed (no status history is stored).
+        long reachedScreening = screening + interview + offer;
+        long reachedInterview = interview + offer;
+        AnalyticsResponse.Funnel funnel = new AnalyticsResponse.Funnel(
+                apps.size(), reachedScreening, reachedInterview, offer,
+                rate(reachedScreening, apps.size()),
+                rate(reachedInterview, reachedScreening),
+                rate(offer, reachedInterview),
+                rate(offer, apps.size()));
+
+        LocalDate currentWeekStart =
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        Map<LocalDate, Long> perWeek = new TreeMap<>();
+        for (int i = ANALYTICS_WEEKS - 1; i >= 0; i--) {
+            perWeek.put(currentWeekStart.minusWeeks(i), 0L);
+        }
+        for (JobApplication app : apps) {
+            if (app.getAppliedDate() == null) {
+                continue;
+            }
+            LocalDate weekStart = app.getAppliedDate()
+                    .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            perWeek.computeIfPresent(weekStart, (week, count) -> count + 1);
+        }
+        List<AnalyticsResponse.WeekBucket> weeks = perWeek.entrySet().stream()
+                .map(entry -> new AnalyticsResponse.WeekBucket(entry.getKey(), entry.getValue()))
+                .toList();
+
+        Map<String, AnalyticsResponse.LocationCount> locations = new LinkedHashMap<>();
+        for (JobApplication app : apps) {
+            String location = app.getLocation();
+            if (location == null || location.isBlank()) {
+                continue;
+            }
+            String display = location.trim();
+            locations.compute(display.toLowerCase(Locale.ROOT), (key, existing) ->
+                    existing == null
+                            ? new AnalyticsResponse.LocationCount(display, 1)
+                            : new AnalyticsResponse.LocationCount(
+                                    existing.location(), existing.count() + 1));
+        }
+        List<AnalyticsResponse.LocationCount> topLocations = locations.values().stream()
+                .sorted(Comparator
+                        .comparingLong(AnalyticsResponse.LocationCount::count).reversed()
+                        .thenComparing(AnalyticsResponse.LocationCount::location,
+                                String.CASE_INSENSITIVE_ORDER))
+                .limit(TOP_LOCATIONS_CAP)
+                .toList();
+
+        List<BigDecimal> mins = apps.stream()
+                .map(JobApplication::getSalaryMin).filter(v -> v != null).sorted().toList();
+        List<BigDecimal> maxes = apps.stream()
+                .map(JobApplication::getSalaryMax).filter(v -> v != null).sorted().toList();
+        AnalyticsResponse.SalaryStats salary = new AnalyticsResponse.SalaryStats(
+                mins.size(), median(mins),
+                maxes.size(), median(maxes),
+                mins.isEmpty() ? null : mins.get(0),
+                maxes.isEmpty() ? null : maxes.get(maxes.size() - 1));
+
+        Instant staleBefore = now.minus(Duration.ofDays(STALE_AFTER_DAYS));
+        List<JobApplication> stale = apps.stream()
+                .filter(app -> ACTIVE_STATUSES.contains(app.getStatus()))
+                .filter(app -> app.getUpdatedAt() != null
+                        && !app.getUpdatedAt().isAfter(staleBefore))
+                .sorted(Comparator.comparing(JobApplication::getUpdatedAt))
+                .toList();
+        List<AnalyticsResponse.StaleApplication> staleList = stale.stream()
+                .limit(STALE_LIST_CAP)
+                .map(app -> new AnalyticsResponse.StaleApplication(
+                        app.getId(), app.getCompany(), app.getRole(), app.getStatus(),
+                        app.getUpdatedAt(),
+                        Duration.between(app.getUpdatedAt(), now).toDays()))
+                .toList();
+
+        return new AnalyticsResponse(
+                now, apps.size(), funnel, weeks, topLocations, salary,
+                stale.size(), staleList,
+                "Snapshot from current statuses only: no status history is stored, "
+                        + "so rejected/withdrawn applications count in the total but "
+                        + "cannot be credited to screening/interview stages they may "
+                        + "have passed. Conversion rates are a floor, not true "
+                        + "historical conversion.");
+    }
+
+    private static long countStatus(List<JobApplication> apps, ApplicationStatus status) {
+        return apps.stream().filter(app -> app.getStatus() == status).count();
+    }
+
+    private static Double rate(long numerator, long denominator) {
+        return denominator == 0 ? null : (double) numerator / denominator;
+    }
+
+    private static BigDecimal median(List<BigDecimal> sorted) {
+        if (sorted.isEmpty()) {
+            return null;
+        }
+        int middle = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) {
+            return sorted.get(middle);
+        }
+        return sorted.get(middle - 1).add(sorted.get(middle))
+                .divide(BigDecimal.valueOf(2));
     }
 
 

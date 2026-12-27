@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
@@ -25,6 +26,7 @@ import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.config.SecurityConfig;
 import com.vaibhav.jobtracker.security.AppUserDetailsService;
 import com.vaibhav.jobtracker.security.JwtService;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumMap;
@@ -291,5 +293,35 @@ class JobApplicationControllerTest {
         mockMvc.perform(multipart("/api/applications/import").file(file))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("CSV file is empty"));
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void analyticsReturnsFunnelAndNote() throws Exception {
+        when(applicationService.analytics("vaibhav@example.com")).thenReturn(
+                new AnalyticsResponse(
+                        Instant.parse("2026-12-27T10:00:00Z"), 5,
+                        new AnalyticsResponse.Funnel(5, 3, 2, 1, 0.6, 2.0 / 3.0, 0.5, 0.2),
+                        List.of(new AnalyticsResponse.WeekBucket(LocalDate.of(2026, 12, 21), 4)),
+                        List.of(new AnalyticsResponse.LocationCount("Pune", 3)),
+                        new AnalyticsResponse.SalaryStats(
+                                3, new BigDecimal("400000"), 3, new BigDecimal("700000"),
+                                new BigDecimal("300000"), new BigDecimal("900000")),
+                        1,
+                        List.of(new AnalyticsResponse.StaleApplication(
+                                1L, "Acme", "Java Developer", ApplicationStatus.APPLIED,
+                                Instant.parse("2026-12-01T10:00:00Z"), 26)),
+                        "Snapshot from current statuses only"));
+
+        mockMvc.perform(get("/api/applications/analytics"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalApplications").value(5))
+                .andExpect(jsonPath("$.funnel.screening").value(3))
+                .andExpect(jsonPath("$.funnel.appliedToOfferRate").value(0.2))
+                .andExpect(jsonPath("$.applicationsPerWeek[0].count").value(4))
+                .andExpect(jsonPath("$.topLocations[0].location").value("Pune"))
+                .andExpect(jsonPath("$.salary.medianSalaryMin").value(400000))
+                .andExpect(jsonPath("$.staleCount").value(1))
+                .andExpect(jsonPath("$.note").value("Snapshot from current statuses only"));
     }
 }

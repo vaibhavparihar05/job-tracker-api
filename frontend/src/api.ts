@@ -1,4 +1,5 @@
 import type {
+  AnalyticsResponse,
   ApiErrorBody,
   ApplicationStatus,
   AuthResponse,
@@ -229,5 +230,9 @@ export const api = {
 
   stats(): Promise<StatsResponse> {
     return request('/api/applications/stats');
+  },
+
+  analytics(): Promise<AnalyticsResponse> {
+    return request('/api/applications/analytics');
   },
 };

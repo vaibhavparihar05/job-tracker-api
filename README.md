@@ -43,6 +43,14 @@ security, database migrations, testing and CI.
   errors instead of failing the whole file.
 - **Stats endpoint** — total applications, counts per status, and follow-ups
   due (follow-up date reached and application not closed).
+- **Analytics endpoint** — `GET /api/applications/analytics`: pipeline
+  funnel with stage conversion, applications per ISO week (last 8 weeks,
+  zero-filled), top locations, salary medians/span, and stale active
+  applications (no update in 14+ days, by `updatedAt`). Honest label: the
+  funnel is a snapshot from *current* statuses — no status history is
+  stored, so rejected/withdrawn applications count in the total but cannot
+  be credited to stages they may have passed; rates are a floor, and the
+  response `note` field says so.
 - **Validation & consistent errors** — Bean Validation on DTOs and a global
   exception handler returning one JSON error shape, including per-field errors.
 - **Database migrations** — PostgreSQL schema managed by Flyway
@@ -125,6 +133,7 @@ All endpoints except `/api/auth/**`, Swagger and `/actuator/health` require an
 | POST | `/api/applications` | Create an application (201) |
 | GET | `/api/applications` | List yours — `?status=&search=&page=&size=&sort=` |
 | GET | `/api/applications/stats` | Totals, counts by status, follow-ups due |
+| GET | `/api/applications/analytics` | Funnel, weekly volume, locations, salary, stale (snapshot) |
 | GET | `/api/applications/export.csv` | Download your applications as CSV |
 | POST | `/api/applications/import` | Import CSV (multipart `file`, `?dryRun=true` previews) |
 | GET | `/api/applications/{id}` | Get one application |
