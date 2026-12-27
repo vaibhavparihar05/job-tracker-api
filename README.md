@@ -48,10 +48,15 @@ security, database migrations, testing and CI.
 - **Automation** — GitHub Actions CI on every push/PR, weekly Dependabot
   updates (Maven + GitHub Actions), and auto-merge (squash) for Dependabot
   PRs once checks pass.
+- **React frontend** (`frontend/`) — Vite + React + TypeScript: login/register,
+  dashboard (stats + pipeline), searchable/filterable/paginated application
+  list, create/edit, drag-and-drop pipeline board, and a follow-ups view.
+  JWT kept in sessionStorage; see [frontend/README.md](frontend/README.md).
+  Not deployed yet — run it locally against the API.
 
 ## Roadmap (not built yet)
 
-- React frontend (dashboard, pipeline board, charts)
+- Frontend polish: screenshots, charts, deployed live demo
 - Email follow-up reminders
 - Refresh tokens and password reset
 - CSV import/export of applications
@@ -214,10 +219,7 @@ command on every push and pull request to `main`.
 
 - **CI** (`.github/workflows/ci.yml`) builds and tests on push/PR to `main`.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly update PRs for Maven
-  dependencies and GitHub Actions. Major-version bumps of Spring Boot and
-  springdoc are ignored there and reviewed manually instead — springdoc 3.x
-  targets Spring Boot 4, while this app runs Spring Boot 3.3.x, so an
-  auto-merged major bump could break the API docs at runtime.
+  dependencies and GitHub Actions.
 - **Auto-merge** (`.github/workflows/auto-merge.yml`) enables squash
   auto-merge for Dependabot PRs and PRs labelled `automerge`. GitHub only
   completes the merge after required checks pass, so failing builds are never

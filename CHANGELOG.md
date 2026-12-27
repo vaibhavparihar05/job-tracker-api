@@ -3,20 +3,27 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
-## 2026-12-26 — Dependabot major-version guardrail
+## 2026-12-27 — React frontend v0.1
 
-- **What:** `.github/dependabot.yml` now ignores major-version updates for
-  `org.springdoc:*` and `org.springframework.boot:*`; README automation
-  notes explain why. Dependabot PR #7 (springdoc 2.6.0 → 3.3.0) closed as
-  incompatible.
-- **Why:** springdoc 3.x is built for Spring Boot 4, while this app runs
-  Spring Boot 3.3.5. With auto-merge enabled for Dependabot PRs, an
-  unreviewed major framework bump is exactly the kind of change that must
-  not merge on green checks alone. Minor/patch updates still flow weekly.
-- **Tests:** Dependabot config validated as YAML locally; no application
-  code changed, CI on push confirms the repo still builds.
-- **Next:** Plan the Spring Boot 4 upgrade as its own reviewed change
-  (Boot + springdoc together), not as a drive-by dependency bump.
+- **What:** `frontend/` — Vite + React + TypeScript app against the real
+  API: login/register (JWT in sessionStorage, expiry + 401 handling),
+  dashboard (stats endpoint, pipeline bars, recent), applications list
+  (debounced search, status filter, sort, pagination, delete), create/edit
+  form mirroring backend validation with per-field errors, pipeline board
+  (drag-and-drop + accessible status menu via `PATCH /{id}/status`), and
+  follow-ups view derived client-side with the backend's due rule (no
+  dedicated endpoint exists). Loading/empty/error states throughout,
+  responsive, dark mode, reduced-motion support. Root README updated;
+  details in `frontend/README.md`.
+- **Why:** The API was the flagship's proof; a usable UI makes it a
+  product a recruiter can click through, and closes the top roadmap item.
+- **Tests:** `npm install` clean (Node 24); Vitest 5/5 passed (follow-up
+  due/upcoming rules, salary/date formatting); `npm run build`
+  (tsc + Vite) succeeded; `npm run preview` served HTTP 200. Not run
+  end-to-end against a live backend in the build environment and not
+  deployed — stated plainly in `frontend/README.md`.
+- **Next:** Run frontend + backend together locally, screenshots for the
+  README/portfolio, then a ₹0 hosting decision for a live demo.
 
 ## 2026-12-25 — Cloud platform Phase 1 hardening + Phase 2 scaffolding
 

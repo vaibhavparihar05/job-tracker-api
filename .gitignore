@@ -19,3 +19,7 @@ terraform/*.tfstate
 terraform/*.tfstate.*
 terraform/*.tfvars
 terraform/crash.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

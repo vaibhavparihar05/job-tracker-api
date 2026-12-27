@@ -1,0 +1,188 @@
+import type {
+  ApiErrorBody,
+  ApplicationStatus,
+  AuthResponse,
+  JobApplication,
+  JobApplicationInput,
+  PageResponse,
+  StatsResponse,
+} from './types';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+
+const TOKEN_KEY = 'job-tracker.token';
+const USER_KEY = 'job-tracker.user';
+const EXPIRY_KEY = 'job-tracker.token-expiry';
+
+export interface StoredUser {
+  userId: number;
+  fullName: string;
+  email: string;
+  role: string;
+}
+
+/**
+ * The JWT lives in sessionStorage (cleared when the tab closes) rather than
+ * localStorage, to keep its exposure window short. It is never logged.
+ */
+export const tokenStore = {
+  get(): string | null {
+    const expiry = Number(sessionStorage.getItem(EXPIRY_KEY) ?? 0);
+    if (!expiry || Date.now() >= expiry) {
+      this.clear();
+      return null;
+    }
+    return sessionStorage.getItem(TOKEN_KEY);
+  },
+  user(): StoredUser | null {
+    if (!this.get()) return null;
+    try {
+      const raw = sessionStorage.getItem(USER_KEY);
+      return raw ? (JSON.parse(raw) as StoredUser) : null;
+    } catch {
+      return null;
+    }
+  },
+  save(auth: AuthResponse): StoredUser {
+    const user: StoredUser = {
+      userId: auth.userId,
+      fullName: auth.fullName,
+      email: auth.email,
+      role: auth.role,
+    };
+    sessionStorage.setItem(TOKEN_KEY, auth.token);
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    sessionStorage.setItem(EXPIRY_KEY, String(Date.now() + auth.expiresInMs));
+    return user;
+  },
+  clear(): void {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem(EXPIRY_KEY);
+  },
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+/** Fired when the API rejects our token, so the app can return to login. */
+export const UNAUTHORIZED_EVENT = 'job-tracker:unauthorized';
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = tokenStore.get();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Could not reach the API. Is the backend running on http://localhost:8080?',
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const apiError = body as Partial<ApiErrorBody> | null;
+    if (response.status === 401 && token) {
+      tokenStore.clear();
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(
+      response.status,
+      apiError?.message || `Request failed (${response.status})`,
+      apiError?.fieldErrors ?? {},
+    );
+  }
+  return body as T;
+}
+
+export interface ListParams {
+  status?: ApplicationStatus | '';
+  search?: string;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
+
+export const api = {
+  register(fullName: string, email: string, password: string): Promise<AuthResponse> {
+    return request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ fullName, email, password }),
+    });
+  },
+
+  login(email: string, password: string): Promise<AuthResponse> {
+    return request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  listApplications(params: ListParams = {}): Promise<PageResponse<JobApplication>> {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    query.set('page', String(params.page ?? 0));
+    query.set('size', String(params.size ?? 20));
+    if (params.sort) query.set('sort', params.sort);
+    return request(`/api/applications?${query.toString()}`);
+  },
+
+  /** Board/follow-up views need every application; page through the list API. */
+  async listAllApplications(): Promise<JobApplication[]> {
+    const all: JobApplication[] = [];
+    let page = 0;
+    for (;;) {
+      const result = await api.listApplications({ page, size: 100, sort: 'appliedDate,desc' });
+      all.push(...result.content);
+      if (result.last || result.content.length === 0) return all;
+      page += 1;
+    }
+  },
+
+  getApplication(id: number): Promise<JobApplication> {
+    return request(`/api/applications/${id}`);
+  },
+
+  createApplication(input: JobApplicationInput): Promise<JobApplication> {
+    return request('/api/applications', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  updateApplication(id: number, input: JobApplicationInput): Promise<JobApplication> {
+    return request(`/api/applications/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  },
+
+  updateStatus(id: number, status: ApplicationStatus): Promise<JobApplication> {
+    return request(`/api/applications/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  deleteApplication(id: number): Promise<void> {
+    return request(`/api/applications/${id}`, { method: 'DELETE' });
+  },
+
+  stats(): Promise<StatsResponse> {
+    return request('/api/applications/stats');
+  },
+};
