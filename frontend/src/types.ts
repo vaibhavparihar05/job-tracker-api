@@ -186,3 +186,63 @@ export interface RemindersResponse {
   /** Honest-label note: nothing is sent; no interview-date field exists. */
   note: string;
 }
+
+export const QUESTION_CATEGORIES = ['BEHAVIORAL', 'TECHNICAL', 'COMPANY'] as const;
+
+export type QuestionCategory = (typeof QUESTION_CATEGORIES)[number];
+
+export const QUESTION_CATEGORY_LABELS: Record<QuestionCategory, string> = {
+  BEHAVIORAL: 'Behavioral',
+  TECHNICAL: 'Technical',
+  COMPANY: 'Company',
+};
+
+/** Backend InterviewQuestionResponse. */
+export interface InterviewQuestion {
+  id: number;
+  applicationId: number;
+  category: QuestionCategory;
+  question: string;
+  answerNotes: string | null;
+  /** Self-rated 1-5; null until rated. */
+  confidence: number | null;
+  practiced: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InterviewQuestionInput {
+  category: QuestionCategory;
+  question: string;
+  answerNotes: string | null;
+  confidence: number | null;
+  practiced: boolean;
+}
+
+/** Backend PrepChecklistItemResponse. */
+export interface PrepChecklistItem {
+  id: number;
+  applicationId: number;
+  label: string;
+  done: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Backend PrepSummaryResponse from GET /api/applications/{id}/prep. */
+export interface PrepSummary {
+  applicationId: number;
+  company: string;
+  role: string;
+  questions: InterviewQuestion[];
+  questionsByCategory: Partial<Record<QuestionCategory, number>>;
+  practicedCount: number;
+  /** Average over rated questions only; null when none rated. */
+  averageConfidence: number | null;
+  checklist: PrepChecklistItem[];
+  checklistDone: number;
+  checklistTotal: number;
+  /** Honest-label note: confidence/practiced are self-reported. */
+  note: string;
+}

@@ -250,6 +250,13 @@ export function ApplicationFormPage() {
         </form>
       </section>
 
+      {isEdit && (
+        <p>
+          <Link to={`/applications/${id}/prep`} className="button button-secondary">
+            Interview prep
+          </Link>
+        </p>
+      )}
       {isEdit && <StatusHistoryTimeline applicationId={Number(id)} />}
     </>
   );

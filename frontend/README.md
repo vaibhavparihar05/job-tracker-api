@@ -22,6 +22,7 @@ no mock data and no feature the API does not support.
 | `/applications/:id/edit` | Edit an application, with its status-history timeline below the form | `GET` + `PUT /api/applications/{id}`, `GET /api/applications/{id}/history` |
 | `/board` | Pipeline board by status; drag a card or use its status menu (keyboard-friendly) | `GET /api/applications` (paged through), `PATCH /api/applications/{id}/status` |
 | `/analytics` | Funnel + conversion, 8-week volume bars, top locations, salary medians, stale applications (pure CSS bars, no charts library) | `GET /api/applications/analytics` |
+| `/applications/:id/prep` | Interview prep: checklist (standard seed, toggle, add/delete), question bank by category (behavioral/technical/company) with answer notes, confidence, practiced toggle, progress summary | `GET/POST/PUT/DELETE /api/applications/{id}/prep/...` |
 | `/reminders` | Reminders digest: suggested actions, overdue / due today / next 7 days, interview stage, stale — each item with its rule-based suggested action | `GET /api/applications/reminders` |
 | `/follow-ups` | Due now, due in the next 14 days, and open applications with no follow-up date | Derived client-side from `GET /api/applications` — there is no follow-ups endpoint; the due rule matches the backend stats query (date reached, status not OFFER/REJECTED/WITHDRAWN) |
 
@@ -67,13 +68,14 @@ npm run build      # tsc typecheck + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
-Verified 2026-12-27: `npm install` clean, **41/41 tests passed**
+Verified 2026-12-27: `npm install` clean, **47/47 tests passed**
 (follow-up/salary formatting, API client token expiry + 401 handling,
 board status menu incl. optimistic rollback, form validation incl.
 backend `fieldErrors`, CSV import dialog dry-run preview flow, CSV
 export/import API client, analytics page funnel/stale/empty/error,
 status-history timeline render/empty/error + history API client,
-reminders page groups/all-clear/error, reminders widget, reminders API client),
+reminders page groups/all-clear/error, reminders widget, reminders API client,
+interview prep page render/filter/add/blank-validation/checklist-toggle/seed/error),
 `npm run build` succeeded (JS ≈ 300 kB, ≈ 92 kB gzip).
 
 ## Notes / honest limits

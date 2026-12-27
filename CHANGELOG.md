@@ -3,6 +3,38 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Interview prep (question bank + checklist per application)
+
+- **What:** Backend `prep` package: `GET /api/applications/{id}/prep`
+  summary (questions, per-category counts, practiced count, average
+  confidence over rated questions only, checklist done/total, honest
+  self-reported note) plus full CRUD — questions
+  (`BEHAVIORAL`/`TECHNICAL`/`COMPANY`, answer notes, confidence 1–5,
+  practiced flag) and checklist items (add/rename/toggle/delete, plus
+  `POST .../prep/checklist/defaults` seeding a standard 7-item
+  checklist idempotently by label). Flyway `V4` adds
+  `interview_questions` + `prep_checklist_items`, both cascade-deleting
+  with their application. Every lookup is owner-scoped through the
+  parent application (other users' ids → 404). Frontend:
+  `/applications/:id/prep` page (linked from the edit view) with
+  progress line, checklist, category filter, question bank with
+  practiced toggles, and add-question/item forms.
+- **Why:** Interview-stage applications had nowhere to hold likely
+  questions, answer notes or a prep checklist — the tracker knew the
+  stage but couldn't help prepare for it.
+- **Honest label:** Confidence and practiced flags are self-reported;
+  nothing here measures skill or generates questions.
+- **Tests:** Backend 65 → 77 by `@Test` count (8 service + 4 MockMvc:
+  summary aggregation, null average when unrated, owner/cross-application
+  404s with no writes, defaults/trimming, toggle both ways, idempotent
+  seeding, append ordering, validation field errors). `mvn` cannot run
+  in the authoring sandbox (Maven Central egress blocked), so GitHub CI
+  is the real backend check, including Flyway V4. Frontend **47/47
+  passed** (41 + 6 prep page tests, actually run), `npm run build`
+  succeeded.
+- **Next:** Confirm CI green; numbers refresh (77 backend + 47
+  frontend) on portfolio/profile.
+
 ## 2026-12-27 — CI fix: lenient owner stub in service tests
 
 - **What:** `JobApplicationServiceTest.setUp` now stubs the owner

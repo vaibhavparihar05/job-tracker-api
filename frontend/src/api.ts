@@ -8,6 +8,10 @@ import type {
   JobApplicationInput,
   PageResponse,
   RemindersResponse,
+  InterviewQuestion,
+  InterviewQuestionInput,
+  PrepChecklistItem,
+  PrepSummary,
   StatsResponse,
   StatusHistoryEntry,
 } from './types';
@@ -245,5 +249,63 @@ export const api = {
 
   reminders(): Promise<RemindersResponse> {
     return request('/api/applications/reminders');
+  },
+
+  /** Interview prep summary (question bank + checklist) for one application. */
+  prepSummary(applicationId: number): Promise<PrepSummary> {
+    return request(`/api/applications/${applicationId}/prep`);
+  },
+
+  createPrepQuestion(
+    applicationId: number,
+    input: InterviewQuestionInput,
+  ): Promise<InterviewQuestion> {
+    return request(`/api/applications/${applicationId}/prep/questions`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updatePrepQuestion(
+    applicationId: number,
+    questionId: number,
+    input: InterviewQuestionInput,
+  ): Promise<InterviewQuestion> {
+    return request(`/api/applications/${applicationId}/prep/questions/${questionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deletePrepQuestion(applicationId: number, questionId: number): Promise<void> {
+    return request(`/api/applications/${applicationId}/prep/questions/${questionId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  createChecklistItem(applicationId: number, label: string): Promise<PrepChecklistItem> {
+    return request(`/api/applications/${applicationId}/prep/checklist`, {
+      method: 'POST',
+      body: JSON.stringify({ label, done: false }),
+    });
+  },
+
+  toggleChecklistItem(applicationId: number, itemId: number): Promise<PrepChecklistItem> {
+    return request(`/api/applications/${applicationId}/prep/checklist/${itemId}/toggle`, {
+      method: 'PATCH',
+    });
+  },
+
+  deleteChecklistItem(applicationId: number, itemId: number): Promise<void> {
+    return request(`/api/applications/${applicationId}/prep/checklist/${itemId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Seeds the standard checklist; idempotent on the backend. */
+  seedDefaultChecklist(applicationId: number): Promise<PrepChecklistItem[]> {
+    return request(`/api/applications/${applicationId}/prep/checklist/defaults`, {
+      method: 'POST',
+    });
   },
 };

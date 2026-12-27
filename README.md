@@ -70,10 +70,20 @@ security, database migrations, testing and CI.
   interview-date field, so the interview list shows stage, not schedule;
   the response `note` says so. Frontend: `/reminders` page plus a
   dashboard widget.
+- **Interview prep** — per application, a question bank
+  (`BEHAVIORAL` / `TECHNICAL` / `COMPANY`) with answer notes, self-rated
+  confidence (1–5) and practiced flags, plus a prep checklist with an
+  idempotent standard-checklist seed. `GET /api/applications/{id}/prep`
+  returns questions, checklist and progress (practiced count, average
+  confidence over rated questions only, checklist done/total) in one
+  owner-scoped call; full CRUD under `.../prep/questions` and
+  `.../prep/checklist` (Flyway `V4`, cascade-deletes with the
+  application). Honest label: confidence/practiced are self-reported.
+  Frontend: `/applications/:id/prep` page linked from the edit view.
 - **Validation & consistent errors** — Bean Validation on DTOs and a global
   exception handler returning one JSON error shape, including per-field errors.
 - **Database migrations** — PostgreSQL schema managed by Flyway
-  (`V1` users, `V2` job applications, `V3` status history); Hibernate
+  (`V1` users, `V2` job applications, `V3` status history, `V4` interview prep); Hibernate
   runs in `validate` mode.
 - **API docs** — Swagger UI / OpenAPI with a Bearer-auth scheme.
 - **Health endpoint** — Spring Boot Actuator `/actuator/health`.

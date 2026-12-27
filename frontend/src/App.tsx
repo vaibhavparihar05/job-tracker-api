@@ -7,6 +7,7 @@ import { AuthPage } from './pages/AuthPage';
 import { BoardPage } from './pages/BoardPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FollowUpsPage } from './pages/FollowUpsPage';
+import { InterviewPrepPage } from './pages/InterviewPrepPage';
 import { RemindersPage } from './pages/RemindersPage';
 
 function RequireAuth() {
@@ -85,6 +86,7 @@ export function App() {
           <Route path="/applications" element={<ApplicationsPage />} />
           <Route path="/applications/new" element={<ApplicationFormPage />} />
           <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
+          <Route path="/applications/:id/prep" element={<InterviewPrepPage />} />
           <Route path="/board" element={<BoardPage />} />
           <Route path="/follow-ups" element={<FollowUpsPage />} />
           <Route path="/reminders" element={<RemindersPage />} />
