@@ -3,6 +3,37 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Backend test expansion (16 → 37 tests)
+
+- **What:** 21 new tests. Service: ownership 404 on update/delete/status
+  (with no save/delete side effects), owned update trimming/blank-nulling,
+  pipeline status move, delete-exactly-that-row, list search trimming +
+  blank-search-as-null + page metadata mapping, stats aggregation with
+  distinct per-status counts summing to the total, and follow-ups-due
+  verified to query with today's date excluding OFFER/REJECTED/WITHDRAWN.
+  Controller: stats JSON, default pagination/sort (page 0, size 20,
+  appliedDate desc), explicit status/search/page/size/sort pass-through,
+  invalid status query param → 400, PATCH status success / missing → 400
+  with field error / unknown enum → 400, other-user GET → 404 body,
+  DELETE → 204. New `AuthControllerTest`: duplicate email → 409,
+  register → 201 with token (service-level duplicate test already existed).
+- **Why:** Ownership scoping and stats are the flagship's interview
+  talking points; they deserve tests that prove the behaviour, not just
+  the happy path.
+- **Bug found & fixed:** an unknown enum value in a JSON body
+  (`{"status": "HIRED"}`) fell through to the generic 500 handler.
+  `GlobalExceptionHandler` now maps `HttpMessageNotReadableException`
+  to 400 with a generic "Malformed request body" message. Note: status
+  transitions are intentionally unrestricted (any → any) — no transition
+  rules exist to test; the PATCH tests cover validation instead.
+- **Tests:** `mvn -B verify` could not run in the build sandbox —
+  Maven Central egress blocked (parent POM download fails with an SSL
+  error), local `.m2` has no cached dependencies. GitHub CI is the real
+  check for this increment; result recorded after push. Test count
+  16 → 37 by `@Test` count.
+- **Next:** Confirm CI green, then screenshots once frontend + backend
+  run together.
+
 ## 2026-12-27 — React frontend v0.1
 
 - **What:** `frontend/` — Vite + React + TypeScript app against the real
