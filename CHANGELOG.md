@@ -3,6 +3,60 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — CI fix: lenient owner stub in service tests
+
+- **What:** `JobApplicationServiceTest.setUp` now stubs the owner
+  lookup with `lenient().when(...)` instead of strict `when(...)`.
+- **Why:** CI failed with Mockito `UnnecessaryStubbingException`:
+  the static `computeAnalytics`/`computeReminders` tests exercise pure
+  computation and never resolve the authenticated owner, so the shared
+  `setUp` stub was unused in those tests. No production code changed;
+  the reminders increment (65 backend tests) is kept as-is.
+- **Tests:** Backend still 65 by `@Test` count. `mvn` cannot run in
+  the authoring sandbox (Maven Central egress blocked), so GitHub CI
+  is the real check for this fix.
+- **Next:** Confirm CI green on the fix commit before stacking more
+  feature commits.
+
+## 2026-12-27 — Reminders digest (backend endpoint + page + dashboard widget)
+
+- **What:** Backend `GET /api/applications/reminders` (owner-scoped,
+  computed from the owner's rows): follow-ups grouped **overdue / due
+  today / due in the next 7 days** (open statuses only — closed never
+  appear, same rule as stats), **stale** active applications (14+ days
+  untouched, same rule as analytics), everything at **interview stage**,
+  per-item and digest-level **rule-based suggested actions**, exact
+  counts with lists capped at 20 per group, and an honest-label `note`.
+  Frontend: `/reminders` page (nav link added) with suggested actions,
+  all five groups, per-item actions, capped-list notice, loading/
+  all-clear/error states; dashboard **Reminders widget** (counts, top
+  suggested action, up to 3 urgent items, link to the digest) that loads
+  independently so a digest failure hides the widget instead of blanking
+  the dashboard; `api.reminders()` client.
+- **Why:** Follow-ups, stale and interview stage lived on three
+  different views; one digest answers "what needs attention today?"
+  and is the payload an email job would send later.
+- **Honest label:** Derived from stored follow-up dates, current status
+  and `updatedAt` only. Suggested actions are fixed rule-based text
+  (no AI, no external service) and **nothing is emailed or sent**.
+  There is no interview-date field, so the interview-stage list shows
+  stage, not schedule. The payload `note`, both READMEs and the page
+  itself say so. Email sending remains roadmap.
+- **Tests:** Frontend `npm test` **41/41 passed** (6 new: reminders page
+  groups/actions/note, all-clear, error; widget counts/urgent/quiet;
+  reminders API client with bearer token); `npm run build` succeeded
+  (JS 299.57 kB / 92.03 kB gzip). Backend 6 new tests (59 → 65 by
+  `@Test` count: due-window grouping + closed excluded + boundary +7/+8
+  days, stale/interview with undated handling, all-clear, list cap with
+  exact counts, owner scoping, controller digest JSON). `mvn` still
+  cannot run in the build sandbox (Maven Central egress blocked;
+  offline run fails on the uncached Spring Boot parent POM — retried
+  this run) — GitHub CI is the real backend check; new DTO compiled
+  standalone with javac, brace/paren balance clean on changed Java.
+- **Next:** Confirm CI green (65 backend tests); email sending on top
+  of this digest when approved; portfolio/profile numbers then need
+  Job Tracker 65 backend + 41 frontend.
+
 ## 2026-12-27 — Status history (true funnel conversion)
 
 - **What:** New `status_history` table (Flyway `V3`, FK cascade on

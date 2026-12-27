@@ -7,6 +7,7 @@ import { AuthPage } from './pages/AuthPage';
 import { BoardPage } from './pages/BoardPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FollowUpsPage } from './pages/FollowUpsPage';
+import { RemindersPage } from './pages/RemindersPage';
 
 function RequireAuth() {
   const { user } = useAuth();
@@ -37,6 +38,7 @@ function Shell() {
               <NavLink to="/applications">Applications</NavLink>
               <NavLink to="/board">Board</NavLink>
               <NavLink to="/follow-ups">Follow-ups</NavLink>
+              <NavLink to="/reminders">Reminders</NavLink>
               <NavLink to="/analytics">Analytics</NavLink>
             </nav>
             <div className="user-box">
@@ -85,6 +87,7 @@ export function App() {
           <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
           <Route path="/board" element={<BoardPage />} />
           <Route path="/follow-ups" element={<FollowUpsPage />} />
+          <Route path="/reminders" element={<RemindersPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />

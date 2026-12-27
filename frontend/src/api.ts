@@ -7,6 +7,7 @@ import type {
   ImportReport,
   JobApplicationInput,
   PageResponse,
+  RemindersResponse,
   StatsResponse,
   StatusHistoryEntry,
 } from './types';
@@ -240,5 +241,9 @@ export const api = {
 
   analytics(): Promise<AnalyticsResponse> {
     return request('/api/applications/analytics');
+  },
+
+  reminders(): Promise<RemindersResponse> {
+    return request('/api/applications/reminders');
   },
 };

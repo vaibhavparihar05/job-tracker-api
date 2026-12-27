@@ -4,6 +4,7 @@ import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
+import com.vaibhav.jobtracker.application.dto.RemindersResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
 import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
@@ -15,6 +16,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -290,6 +292,157 @@ public class JobApplicationService {
                         + "Applications created before status history existed only "
                         + "have a backfilled entry, so stages they passed earlier "
                         + "are not credited and rates for those rows remain a floor.");
+    }
+
+
+    static final int REMINDER_WINDOW_DAYS = 7;
+    private static final int REMINDER_LIST_CAP = 20;
+
+    /**
+     * Reminders digest over the owner's applications: follow-ups overdue /
+     * due today / due in the next 7 days, stale active applications, and
+     * everything currently at interview stage, each with a rule-based
+     * suggested action. Read-only; nothing is sent anywhere.
+     */
+    @Transactional(readOnly = true)
+    public RemindersResponse reminders(String ownerEmail) {
+        AppUser owner = requireUser(ownerEmail);
+        List<JobApplication> apps =
+                applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(owner.getId());
+        return computeReminders(apps, LocalDate.now(), Instant.now());
+    }
+
+    static RemindersResponse computeReminders(
+            List<JobApplication> apps, LocalDate today, Instant now) {
+        // Follow-up groups: open applications only (closed statuses never
+        // need a follow-up — same rule as the stats followUpsDue count).
+        List<JobApplication> openWithDate = apps.stream()
+                .filter(app -> !CLOSED_STATUSES.contains(app.getStatus()))
+                .filter(app -> app.getFollowUpDate() != null)
+                .sorted(Comparator.comparing(JobApplication::getFollowUpDate)
+                        .thenComparing(JobApplication::getId,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        List<JobApplication> overdue = openWithDate.stream()
+                .filter(app -> app.getFollowUpDate().isBefore(today)).toList();
+        List<JobApplication> dueToday = openWithDate.stream()
+                .filter(app -> app.getFollowUpDate().isEqual(today)).toList();
+        LocalDate windowEnd = today.plusDays(REMINDER_WINDOW_DAYS);
+        List<JobApplication> dueNext7 = openWithDate.stream()
+                .filter(app -> app.getFollowUpDate().isAfter(today)
+                        && !app.getFollowUpDate().isAfter(windowEnd))
+                .toList();
+
+        Instant staleBefore = now.minus(Duration.ofDays(STALE_AFTER_DAYS));
+        List<JobApplication> stale = apps.stream()
+                .filter(app -> ACTIVE_STATUSES.contains(app.getStatus()))
+                .filter(app -> app.getUpdatedAt() != null
+                        && !app.getUpdatedAt().isAfter(staleBefore))
+                .sorted(Comparator.comparing(JobApplication::getUpdatedAt))
+                .toList();
+
+        List<JobApplication> interviewStage = apps.stream()
+                .filter(app -> app.getStatus() == ApplicationStatus.INTERVIEW)
+                .sorted(Comparator
+                        .comparing(JobApplication::getFollowUpDate,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(JobApplication::getId,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+
+        List<String> suggestedActions = new ArrayList<>();
+        if (!overdue.isEmpty()) {
+            suggestedActions.add("Send " + overdue.size() + " overdue follow-up"
+                    + plural(overdue.size()) + " today, oldest first.");
+        }
+        if (!dueToday.isEmpty()) {
+            suggestedActions.add("Follow up on " + dueToday.size()
+                    + " application" + plural(dueToday.size()) + " due today.");
+        }
+        if (!interviewStage.isEmpty()) {
+            suggestedActions.add("Prepare for " + interviewStage.size()
+                    + " interview-stage application" + plural(interviewStage.size())
+                    + " — confirm the schedule and revise the role's core topics.");
+        }
+        if (!stale.isEmpty()) {
+            suggestedActions.add(stale.size() + " active application" + plural(stale.size())
+                    + " untouched for " + STALE_AFTER_DAYS
+                    + "+ days — send a nudge or close them out.");
+        }
+        if (!dueNext7.isEmpty()) {
+            suggestedActions.add(dueNext7.size() + " follow-up" + plural(dueNext7.size())
+                    + " coming up in the next " + REMINDER_WINDOW_DAYS + " days.");
+        }
+        if (suggestedActions.isEmpty()) {
+            suggestedActions.add("Nothing needs attention right now — "
+                    + "no overdue or upcoming follow-ups, nothing stale, "
+                    + "nothing at interview stage.");
+        }
+
+        return new RemindersResponse(
+                now, today,
+                overdue.size(), reminderItems(overdue, today),
+                dueToday.size(), reminderItems(dueToday, today),
+                dueNext7.size(), reminderItems(dueNext7, today),
+                stale.size(),
+                stale.stream().limit(REMINDER_LIST_CAP)
+                        .map(app -> new RemindersResponse.StaleItem(
+                                app.getId(), app.getCompany(), app.getRole(), app.getStatus(),
+                                app.getUpdatedAt(),
+                                Duration.between(app.getUpdatedAt(), now).toDays(),
+                                staleAction(app, now)))
+                        .toList(),
+                interviewStage.size(), reminderItems(interviewStage, today),
+                suggestedActions,
+                "Rule-based digest from stored follow-up dates, status and "
+                        + "last-update time only; nothing is emailed or sent. "
+                        + "There is no interview-date field, so the interview-stage "
+                        + "list shows stage, not schedule. Lists are capped at "
+                        + REMINDER_LIST_CAP + " per group; counts are exact.");
+    }
+
+    private static List<RemindersResponse.ReminderItem> reminderItems(
+            List<JobApplication> apps, LocalDate today) {
+        return apps.stream().limit(REMINDER_LIST_CAP)
+                .map(app -> new RemindersResponse.ReminderItem(
+                        app.getId(), app.getCompany(), app.getRole(), app.getStatus(),
+                        app.getFollowUpDate(),
+                        app.getFollowUpDate() == null ? null
+                                : ChronoUnit.DAYS.between(today, app.getFollowUpDate()),
+                        reminderAction(app, today)))
+                .toList();
+    }
+
+    /** Fixed rule-based suggestion; wording depends only on status and dates. */
+    private static String reminderAction(JobApplication app, LocalDate today) {
+        if (app.getStatus() == ApplicationStatus.INTERVIEW) {
+            return "Interview stage — confirm the schedule, prepare, "
+                    + "and send a thank-you / status check after the round.";
+        }
+        if (app.getFollowUpDate() == null) {
+            return "Set a follow-up date so this application surfaces in reminders.";
+        }
+        long days = ChronoUnit.DAYS.between(today, app.getFollowUpDate());
+        if (days < 0) {
+            long overdueDays = -days;
+            return "Follow up today — " + overdueDays + " day" + plural(overdueDays)
+                    + " overdue. A short polite nudge; then set the next follow-up date.";
+        }
+        if (days == 0) {
+            return "Follow up today with a short status-check message.";
+        }
+        return "Follow-up due in " + days + " day" + plural(days)
+                + " — no action needed yet; prepare a short nudge.";
+    }
+
+    private static String staleAction(JobApplication app, Instant now) {
+        long days = Duration.between(app.getUpdatedAt(), now).toDays();
+        return "No update in " + days + " days — send a nudge, "
+                + "or close it as rejected/withdrawn if it has gone quiet.";
+    }
+
+    private static String plural(long count) {
+        return count == 1 ? "" : "s";
     }
 
     private static Double rate(long numerator, long denominator) {

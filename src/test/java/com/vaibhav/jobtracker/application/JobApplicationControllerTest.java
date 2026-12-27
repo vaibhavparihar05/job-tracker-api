@@ -20,6 +20,7 @@ import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
+import com.vaibhav.jobtracker.application.dto.RemindersResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
 import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
@@ -353,5 +354,52 @@ class JobApplicationControllerTest {
 
         mockMvc.perform(get("/api/applications/99/history"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void remindersReturnsDigestGroupsAndActions() throws Exception {
+        when(applicationService.reminders("vaibhav@example.com")).thenReturn(
+                new RemindersResponse(
+                        Instant.parse("2026-12-27T10:00:00Z"), LocalDate.of(2026, 12, 27),
+                        1,
+                        List.of(new RemindersResponse.ReminderItem(
+                                1L, "Acme", "Java Developer", ApplicationStatus.APPLIED,
+                                LocalDate.of(2026, 12, 24), -3L,
+                                "Follow up today \u2014 3 days overdue.")),
+                        0, List.of(),
+                        1,
+                        List.of(new RemindersResponse.ReminderItem(
+                                2L, "Globex", "Backend Developer", ApplicationStatus.SCREENING,
+                                LocalDate.of(2027, 1, 2), 6L,
+                                "Follow-up due in 6 days.")),
+                        1,
+                        List.of(new RemindersResponse.StaleItem(
+                                3L, "Initech", "Java Developer", ApplicationStatus.APPLIED,
+                                Instant.parse("2026-12-01T10:00:00Z"), 26,
+                                "No update in 26 days.")),
+                        1,
+                        List.of(new RemindersResponse.ReminderItem(
+                                4L, "Umbrella", "Java Developer", ApplicationStatus.INTERVIEW,
+                                null, null, "Interview stage \u2014 confirm the schedule.")),
+                        List.of("Send 1 overdue follow-up today, oldest first."),
+                        "Rule-based digest; nothing is emailed or sent."));
+
+        mockMvc.perform(get("/api/applications/reminders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.today").value("2026-12-27"))
+                .andExpect(jsonPath("$.overdueCount").value(1))
+                .andExpect(jsonPath("$.overdue[0].company").value("Acme"))
+                .andExpect(jsonPath("$.overdue[0].daysUntilFollowUp").value(-3))
+                .andExpect(jsonPath("$.dueTodayCount").value(0))
+                .andExpect(jsonPath("$.dueNext7Days[0].daysUntilFollowUp").value(6))
+                .andExpect(jsonPath("$.staleCount").value(1))
+                .andExpect(jsonPath("$.stale[0].daysSinceUpdate").value(26))
+                .andExpect(jsonPath("$.interviewStageCount").value(1))
+                .andExpect(jsonPath("$.interviewStage[0].status").value("INTERVIEW"))
+                .andExpect(jsonPath("$.suggestedActions[0]")
+                        .value("Send 1 overdue follow-up today, oldest first."))
+                .andExpect(jsonPath("$.note").value(
+                        "Rule-based digest; nothing is emailed or sent."));
     }
 }

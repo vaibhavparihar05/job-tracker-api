@@ -147,3 +147,42 @@ export interface StatusHistoryEntry {
   toStatus: ApplicationStatus;
   changedAt: string; // ISO Instant
 }
+
+/** Backend RemindersResponse from GET /api/applications/reminders. */
+export interface ReminderItem {
+  id: number;
+  company: string;
+  role: string;
+  status: ApplicationStatus;
+  followUpDate: string | null;
+  /** Negative when overdue, 0 due today, positive upcoming, null when undated. */
+  daysUntilFollowUp: number | null;
+  suggestedAction: string;
+}
+
+export interface RemindersResponse {
+  generatedAt: string;
+  today: string;
+  overdueCount: number;
+  overdue: ReminderItem[];
+  dueTodayCount: number;
+  dueToday: ReminderItem[];
+  dueNext7DaysCount: number;
+  dueNext7Days: ReminderItem[];
+  staleCount: number;
+  stale: {
+    id: number;
+    company: string;
+    role: string;
+    status: ApplicationStatus;
+    updatedAt: string;
+    daysSinceUpdate: number;
+    suggestedAction: string;
+  }[];
+  interviewStageCount: number;
+  interviewStage: ReminderItem[];
+  /** Rule-based digest-level suggestions from the backend (no AI). */
+  suggestedActions: string[];
+  /** Honest-label note: nothing is sent; no interview-date field exists. */
+  note: string;
+}

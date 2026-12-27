@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { RemindersWidget } from '../components/RemindersWidget';
 import { ApplicationSummary, EmptyState, ErrorState, Loading } from '../components/ui';
-import { STATUSES, STATUS_LABELS, type JobApplication, type StatsResponse } from '../types';
+import {
+  STATUSES,
+  STATUS_LABELS,
+  type JobApplication,
+  type RemindersResponse,
+  type StatsResponse,
+} from '../types';
 
 export function DashboardPage() {
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [recent, setRecent] = useState<JobApplication[]>([]);
+  const [reminders, setReminders] = useState<RemindersResponse | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
 
@@ -20,6 +28,13 @@ export function DashboardPage() {
       ]);
       setStats(statsResult);
       setRecent(recentResult.content);
+      // The reminders widget loads independently: if the digest call fails,
+      // the dashboard still shows stats instead of an error page.
+      try {
+        setReminders(await api.reminders());
+      } catch {
+        setReminders(null);
+      }
     } catch (err) {
       setError(err);
     } finally {
@@ -67,6 +82,8 @@ export function DashboardPage() {
           </p>
         </article>
       </section>
+
+      {reminders && <RemindersWidget reminders={reminders} />}
 
       <section className="card" aria-labelledby="pipeline-title">
         <h2 id="pipeline-title">Pipeline</h2>

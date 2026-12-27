@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,6 +14,7 @@ import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
+import com.vaibhav.jobtracker.application.dto.RemindersResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
 import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
@@ -60,7 +62,9 @@ class JobApplicationServiceTest {
         service = new JobApplicationService(applicationRepository, historyRepository, userRepository);
         owner = new AppUser("Vaibhav Parihar", "vaibhav@example.com", "hashed");
         ReflectionTestUtils.setField(owner, "id", 1L);
-        when(userRepository.findByEmailIgnoreCase("vaibhav@example.com"))
+        // Lenient: the static computeAnalytics/computeReminders tests never
+        // resolve the owner, so strict stubbing would flag this as unused.
+        lenient().when(userRepository.findByEmailIgnoreCase("vaibhav@example.com"))
                 .thenReturn(Optional.of(owner));
     }
 
@@ -630,5 +634,118 @@ class JobApplicationServiceTest {
         assertThat(result.funnel().offer()).isZero();
         assertThat(result.funnel().appliedToScreeningRate()).isEqualTo(0.5);
         assertThat(result.note()).contains("backfilled");
+    }
+
+    private JobApplication reminderApp(
+            long id, ApplicationStatus status, LocalDate followUp, Instant updatedAt) {
+        JobApplication app = ownedApplication(id, status);
+        app.setFollowUpDate(followUp);
+        ReflectionTestUtils.setField(app, "updatedAt", updatedAt);
+        return app;
+    }
+
+    @Test
+    void remindersGroupFollowUpsByDueWindowAndExcludeClosed() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        LocalDate today = LocalDate.of(2026, 12, 27);
+        List<JobApplication> apps = List.of(
+                reminderApp(1, ApplicationStatus.APPLIED, today.minusDays(3), now),
+                reminderApp(2, ApplicationStatus.SCREENING, today.minusDays(1), now),
+                reminderApp(3, ApplicationStatus.APPLIED, today, now),
+                reminderApp(4, ApplicationStatus.APPLIED, today.plusDays(7), now),
+                reminderApp(5, ApplicationStatus.APPLIED, today.plusDays(8), now),
+                reminderApp(6, ApplicationStatus.REJECTED, today.minusDays(5), now),
+                reminderApp(7, ApplicationStatus.OFFER, today, now),
+                reminderApp(8, ApplicationStatus.APPLIED, null, now));
+
+        RemindersResponse result = JobApplicationService.computeReminders(apps, today, now);
+
+        assertThat(result.today()).isEqualTo(today);
+        // Oldest overdue first; rejected/offer never appear; +8d is outside the window.
+        assertThat(result.overdue()).extracting(RemindersResponse.ReminderItem::id)
+                .containsExactly(1L, 2L);
+        assertThat(result.overdueCount()).isEqualTo(2);
+        assertThat(result.overdue().get(0).daysUntilFollowUp()).isEqualTo(-3L);
+        assertThat(result.overdue().get(0).suggestedAction()).contains("3 days overdue");
+        assertThat(result.dueToday()).extracting(RemindersResponse.ReminderItem::id)
+                .containsExactly(3L);
+        assertThat(result.dueToday().get(0).daysUntilFollowUp()).isZero();
+        assertThat(result.dueNext7Days()).extracting(RemindersResponse.ReminderItem::id)
+                .containsExactly(4L);
+        assertThat(result.dueNext7Days().get(0).suggestedAction()).contains("due in 7 days");
+        assertThat(result.suggestedActions().get(0)).contains("2 overdue follow-ups");
+        assertThat(result.note()).contains("nothing is emailed");
+    }
+
+    @Test
+    void remindersStaleAndInterviewStageWithHonestNote() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        LocalDate today = LocalDate.of(2026, 12, 27);
+        List<JobApplication> apps = List.of(
+                reminderApp(1, ApplicationStatus.APPLIED, null, now.minus(Duration.ofDays(20))),
+                reminderApp(2, ApplicationStatus.INTERVIEW, today.plusDays(2),
+                        now.minus(Duration.ofDays(14))),
+                reminderApp(3, ApplicationStatus.INTERVIEW, null, now),
+                reminderApp(4, ApplicationStatus.REJECTED, null, now.minus(Duration.ofDays(60))),
+                reminderApp(5, ApplicationStatus.SCREENING, null, now.minus(Duration.ofDays(13))));
+
+        RemindersResponse result = JobApplicationService.computeReminders(apps, today, now);
+
+        // 20d and exactly-14d active are stale; 13d is not; rejected never is.
+        assertThat(result.staleCount()).isEqualTo(2);
+        assertThat(result.stale()).extracting(RemindersResponse.StaleItem::id)
+                .containsExactly(1L, 2L);
+        assertThat(result.stale().get(0).daysSinceUpdate()).isEqualTo(20);
+        assertThat(result.stale().get(0).suggestedAction()).contains("No update in 20 days");
+        // Interview list: dated first, undated last, null daysUntil when no date.
+        assertThat(result.interviewStageCount()).isEqualTo(2);
+        assertThat(result.interviewStage()).extracting(RemindersResponse.ReminderItem::id)
+                .containsExactly(2L, 3L);
+        assertThat(result.interviewStage().get(1).daysUntilFollowUp()).isNull();
+        assertThat(result.interviewStage().get(0).suggestedAction())
+                .contains("Interview stage");
+        assertThat(result.note()).contains("no interview-date field");
+        assertThat(result.suggestedActions())
+                .anyMatch(action -> action.contains("interview-stage"));
+    }
+
+    @Test
+    void remindersEmptyIsAllClear() {
+        RemindersResponse result = JobApplicationService.computeReminders(
+                List.of(), LocalDate.of(2026, 12, 27), Instant.parse("2026-12-27T10:00:00Z"));
+
+        assertThat(result.overdueCount()).isZero();
+        assertThat(result.dueTodayCount()).isZero();
+        assertThat(result.dueNext7DaysCount()).isZero();
+        assertThat(result.staleCount()).isZero();
+        assertThat(result.interviewStageCount()).isZero();
+        assertThat(result.suggestedActions()).hasSize(1);
+        assertThat(result.suggestedActions().get(0)).contains("Nothing needs attention");
+    }
+
+    @Test
+    void remindersCapListsButCountsStayExact() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        LocalDate today = LocalDate.of(2026, 12, 27);
+        List<JobApplication> apps = new java.util.ArrayList<>();
+        for (long id = 1; id <= 25; id++) {
+            apps.add(reminderApp(id, ApplicationStatus.APPLIED, today.minusDays(1), now));
+        }
+
+        RemindersResponse result = JobApplicationService.computeReminders(apps, today, now);
+
+        assertThat(result.overdueCount()).isEqualTo(25);
+        assertThat(result.overdue()).hasSize(20);
+    }
+
+    @Test
+    void remindersScopesToOwner() {
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of(ownedApplication(1L, ApplicationStatus.APPLIED)));
+
+        RemindersResponse result = service.reminders("vaibhav@example.com");
+
+        assertThat(result.today()).isEqualTo(LocalDate.now());
+        verify(applicationRepository).findByOwnerIdOrderByAppliedDateDescIdDesc(1L);
     }
 }

@@ -363,3 +363,23 @@ h2 { margin-top: 0; font-size: 1.15rem; }
 }
 .history-change { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 .history-when { font-size: 0.88rem; }
+
+/* Reminders digest */
+.reminder-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+.reminder-action {
+  margin: 0.35rem 0 0;
+}
+.suggested-actions {
+  margin: 0 0 0.75rem;
+  padding-left: 1.25rem;
+}
+.suggested-actions li {
+  margin: 0.25rem 0;
+}

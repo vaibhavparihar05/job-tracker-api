@@ -4,6 +4,7 @@ import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
+import com.vaibhav.jobtracker.application.dto.RemindersResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
 import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.application.dto.StatusUpdateRequest;
@@ -78,6 +79,13 @@ public class JobApplicationController {
             + "(funnel from recorded status history)")
     public AnalyticsResponse analytics(@AuthenticationPrincipal UserDetails user) {
         return applicationService.analytics(user.getUsername());
+    }
+
+    @GetMapping("/reminders")
+    @Operation(summary = "Reminders digest: overdue / due today / next 7 days follow-ups, "
+            + "stale applications, interview stage, rule-based suggested actions")
+    public RemindersResponse reminders(@AuthenticationPrincipal UserDetails user) {
+        return applicationService.reminders(user.getUsername());
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")

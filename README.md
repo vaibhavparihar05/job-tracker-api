@@ -60,6 +60,16 @@ security, database migrations, testing and CI.
   only have the backfilled entry, so stages they passed earlier stay
   uncredited and rates including them remain a floor; the response `note`
   field says so.
+- **Reminders digest** — `GET /api/applications/reminders`: follow-ups
+  grouped overdue / due today / due in the next 7 days (closed statuses
+  excluded), stale active applications (14+ days untouched, same rule as
+  analytics), everything at interview stage, and rule-based suggested
+  actions per item and for the digest. Lists cap at 20 per group with
+  exact counts. Honest label: derived from stored follow-up dates, status
+  and `updatedAt` only — nothing is emailed or sent, and there is no
+  interview-date field, so the interview list shows stage, not schedule;
+  the response `note` says so. Frontend: `/reminders` page plus a
+  dashboard widget.
 - **Validation & consistent errors** — Bean Validation on DTOs and a global
   exception handler returning one JSON error shape, including per-field errors.
 - **Database migrations** — PostgreSQL schema managed by Flyway
@@ -81,7 +91,7 @@ security, database migrations, testing and CI.
 ## Roadmap (not built yet)
 
 - Frontend polish: screenshots, charts, deployed live demo
-- Email follow-up reminders
+- Email follow-up reminders (digest endpoint + UI shipped 2026-12-27; sending is the remaining piece)
 - Refresh tokens and password reset
 - Cloud deployment (Phase 3: Terraform ALB/ECS/RDS design scaffolded in
   `terraform/`, manual gated CD in `.github/workflows/cd.yml`; deploys only
@@ -144,6 +154,7 @@ All endpoints except `/api/auth/**`, Swagger and `/actuator/health` require an
 | GET | `/api/applications` | List yours — `?status=&search=&page=&size=&sort=` |
 | GET | `/api/applications/stats` | Totals, counts by status, follow-ups due |
 | GET | `/api/applications/analytics` | Funnel (from status history), weekly volume, locations, salary, stale |
+| GET | `/api/applications/reminders` | Digest: overdue / due today / next 7 days, stale, interview stage, suggested actions |
 | GET | `/api/applications/export.csv` | Download your applications as CSV |
 | POST | `/api/applications/import` | Import CSV (multipart `file`, `?dryRun=true` previews) |
 | GET | `/api/applications/{id}` | Get one application |

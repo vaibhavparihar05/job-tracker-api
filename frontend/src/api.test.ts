@@ -201,3 +201,23 @@ describe('status history client', () => {
     expect(init.method ?? 'GET').toBe('GET');
   });
 });
+
+describe('reminders client', () => {
+  it('GETs the reminders digest with the bearer token', async () => {
+    tokenStore.save(auth);
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { overdueCount: 1, suggestedActions: ['Follow up'] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await api.reminders();
+
+    expect(result.overdueCount).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/applications/reminders',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
+      }),
+    );
+  });
+});
