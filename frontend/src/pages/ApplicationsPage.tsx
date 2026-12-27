@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { CsvImportDialog } from '../components/CsvImportDialog';
 import { ApplicationSummary, EmptyState, ErrorState, Loading } from '../components/ui';
 import {
   STATUSES,
@@ -28,6 +29,8 @@ export function ApplicationsPage() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Debounce typing so we don't hit the API on every keystroke.
   useEffect(() => {
@@ -67,14 +70,63 @@ export function ApplicationsPage() {
     }
   }
 
+  async function onExport() {
+    setExporting(true);
+    try {
+      await api.exportCsv();
+      setNotice('Exported your applications to job-applications.csv.');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <>
       <div className="page-head">
         <h1>Applications</h1>
-        <Link to="/applications/new" className="button button-primary">
-          Add application
-        </Link>
+        <div className="app-actions">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={exporting}
+            onClick={() => void onExport()}
+          >
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setShowImport(true)}
+          >
+            Import CSV
+          </button>
+          <Link to="/applications/new" className="button button-primary">
+            Add application
+          </Link>
+        </div>
       </div>
+
+      {showImport && (
+        <CsvImportDialog
+          onClose={() => setShowImport(false)}
+          onImported={(report) => {
+            setNotice(
+              `Imported ${report.imported} application${report.imported === 1 ? '' : 's'}` +
+                (report.skippedDuplicates > 0
+                  ? `, skipped ${report.skippedDuplicates} duplicate${report.skippedDuplicates === 1 ? '' : 's'}`
+                  : '') +
+                (report.errors.length > 0
+                  ? `, ${report.errors.length} row${report.errors.length === 1 ? '' : 's'} had errors`
+                  : '') +
+                '.',
+            );
+            setPage(0);
+            void load();
+          }}
+        />
+      )}
 
       {notice && (
         <p className="notice" role="status">

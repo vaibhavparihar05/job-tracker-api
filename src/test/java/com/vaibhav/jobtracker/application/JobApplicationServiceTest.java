@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
@@ -291,5 +292,98 @@ class JobApplicationServiceTest {
                 ApplicationStatus.OFFER,
                 ApplicationStatus.REJECTED,
                 ApplicationStatus.WITHDRAWN);
+    }
+
+    @Test
+    void exportCsvQuotesFieldsAndScopesToOwner() {
+        JobApplication app = ownedApplication(7L, ApplicationStatus.INTERVIEW);
+        app.setCompany("Acme, Inc.");
+        app.setNotes("Said \"yes\"\nSecond line");
+        app.setSalaryMin(new BigDecimal("400000"));
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of(app));
+
+        String csv = service.exportCsv("vaibhav@example.com");
+
+        assertThat(csv).startsWith(
+                "company,role,location,jobUrl,status,appliedDate,followUpDate,salaryMin,salaryMax,notes\r\n");
+        assertThat(csv).contains("\"Acme, Inc.\",Java Developer,,,INTERVIEW,2026-12-20,,400000,,");
+        assertThat(csv).contains("\"Said \"\"yes\"\"\nSecond line\"");
+    }
+
+    @Test
+    void importCsvImportsValidRowsAndReportsErrorsAndDuplicates() {
+        JobApplication existing = ownedApplication(7L, ApplicationStatus.APPLIED);
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of(existing));
+        when(applicationRepository.save(any(JobApplication.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        String csv = """
+                company,role,status,appliedDate,salaryMin,salaryMax,notes
+                Globex,Backend Developer,interview,2026-12-21,500000,700000,"Remote, Pune team"
+                Acme,Java Developer,APPLIED,2026-12-20,,,
+                Globex,Backend Developer,APPLIED,2026-12-21,,,
+                ,Missing Company,APPLIED,2026-12-21,,,
+                Initech,QA,HIRED,2026-12-21,,,
+                Umbrella,DevOps,APPLIED,21-12-2026,,,
+                """;
+
+        ImportReport report = service.importCsv("vaibhav@example.com", csv, false);
+
+        assertThat(report.dryRun()).isFalse();
+        assertThat(report.totalRows()).isEqualTo(6);
+        assertThat(report.imported()).isEqualTo(1);
+        assertThat(report.skippedDuplicates()).isEqualTo(2);
+        assertThat(report.errors()).extracting(ImportReport.RowError::row)
+                .containsExactly(5, 6, 7);
+        ArgumentCaptor<JobApplication> captor = ArgumentCaptor.forClass(JobApplication.class);
+        verify(applicationRepository).save(captor.capture());
+        assertThat(captor.getValue().getCompany()).isEqualTo("Globex");
+        assertThat(captor.getValue().getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+        assertThat(captor.getValue().getNotes()).isEqualTo("Remote, Pune team");
+        assertThat(captor.getValue().getOwner()).isSameAs(owner);
+    }
+
+    @Test
+    void importCsvDryRunSavesNothing() {
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of());
+        String csv = "company,role\nGlobex,Backend Developer\n";
+
+        ImportReport report = service.importCsv("vaibhav@example.com", csv, true);
+
+        assertThat(report.dryRun()).isTrue();
+        assertThat(report.imported()).isEqualTo(1);
+        verify(applicationRepository, never()).save(any());
+    }
+
+    @Test
+    void importCsvRejectsMissingHeaderAndEmptyFile() {
+        assertThatThrownBy(() -> service.importCsv(
+                        "vaibhav@example.com", "name,title\nAcme,Dev\n", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("company and role");
+        assertThatThrownBy(() -> service.importCsv("vaibhav@example.com", "  ", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("empty");
+    }
+
+    @Test
+    void exportThenImportRoundTrips() {
+        JobApplication app = ownedApplication(7L, ApplicationStatus.APPLIED);
+        app.setNotes("=SUM(A1:A2) is not a formula here");
+        when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
+                .thenReturn(List.of(app), List.of());
+        when(applicationRepository.save(any(JobApplication.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        String csv = service.exportCsv("vaibhav@example.com");
+        ImportReport report = service.importCsv("vaibhav@example.com", csv, false);
+
+        assertThat(report.imported()).isEqualTo(1);
+        assertThat(report.errors()).isEmpty();
+        ArgumentCaptor<JobApplication> captor = ArgumentCaptor.forClass(JobApplication.class);
+        verify(applicationRepository).save(captor.capture());
+        assertThat(captor.getValue().getNotes()).isEqualTo("=SUM(A1:A2) is not a formula here");
     }
 }

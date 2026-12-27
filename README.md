@@ -35,6 +35,12 @@ security, database migrations, testing and CI.
   another user's application returns `404`, so ids cannot be probed.
 - **List, filter, search, paginate** — filter by status, search company/role,
   sorted by applied date (newest first) by default.
+- **CSV export/import** — `GET /api/applications/export.csv` downloads your
+  applications (RFC 4180 quoting, spreadsheet formula-injection guard);
+  `POST /api/applications/import` (multipart, `?dryRun=true` previews)
+  validates every row with the create rules, skips duplicates (same
+  company + role + applied date), and reports imported / skipped / per-row
+  errors instead of failing the whole file.
 - **Stats endpoint** — total applications, counts per status, and follow-ups
   due (follow-up date reached and application not closed).
 - **Validation & consistent errors** — Bean Validation on DTOs and a global
@@ -59,7 +65,6 @@ security, database migrations, testing and CI.
 - Frontend polish: screenshots, charts, deployed live demo
 - Email follow-up reminders
 - Refresh tokens and password reset
-- CSV import/export of applications
 - Cloud deployment (Phase 3: Terraform ALB/ECS/RDS design scaffolded in
   `terraform/`, manual gated CD in `.github/workflows/cd.yml`; deploys only
   after explicit approval + billing alerts) with a live demo link
@@ -120,6 +125,8 @@ All endpoints except `/api/auth/**`, Swagger and `/actuator/health` require an
 | POST | `/api/applications` | Create an application (201) |
 | GET | `/api/applications` | List yours — `?status=&search=&page=&size=&sort=` |
 | GET | `/api/applications/stats` | Totals, counts by status, follow-ups due |
+| GET | `/api/applications/export.csv` | Download your applications as CSV |
+| POST | `/api/applications/import` | Import CSV (multipart `file`, `?dryRun=true` previews) |
 | GET | `/api/applications/{id}` | Get one application |
 | PUT | `/api/applications/{id}` | Replace one application |
 | PATCH | `/api/applications/{id}/status` | Move to a new pipeline status |

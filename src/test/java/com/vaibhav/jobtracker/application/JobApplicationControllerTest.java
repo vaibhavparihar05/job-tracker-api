@@ -9,10 +9,14 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
@@ -34,7 +38,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -243,5 +249,47 @@ class JobApplicationControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(applicationService).delete("vaibhav@example.com", 1L);
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void exportCsvDownloadsAttachment() throws Exception {
+        when(applicationService.exportCsv("vaibhav@example.com"))
+                .thenReturn("company,role\r\nAcme,Java Developer\r\n");
+
+        mockMvc.perform(get("/api/applications/export.csv"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"job-applications.csv\""))
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().string("company,role\r\nAcme,Java Developer\r\n"));
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void importCsvPassesDryRunAndReturnsReport() throws Exception {
+        when(applicationService.importCsv(eq("vaibhav@example.com"), any(String.class), eq(true)))
+                .thenReturn(new ImportReport(true, 2, 1, 1,
+                        List.of(new ImportReport.RowError(3, "company is required"))));
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "apps.csv", "text/csv",
+                "company,role\nAcme,Dev\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/applications/import").file(file).param("dryRun", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dryRun").value(true))
+                .andExpect(jsonPath("$.imported").value(1))
+                .andExpect(jsonPath("$.skippedDuplicates").value(1))
+                .andExpect(jsonPath("$.errors[0].row").value(3));
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void importCsvEmptyFileReturns400() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "apps.csv", "text/csv", new byte[0]);
+
+        mockMvc.perform(multipart("/api/applications/import").file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("CSV file is empty"));
     }
 }

@@ -1,5 +1,6 @@
 package com.vaibhav.jobtracker.application;
 
+import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
@@ -8,10 +9,14 @@ import com.vaibhav.jobtracker.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/applications")
@@ -61,6 +67,30 @@ public class JobApplicationController {
     @Operation(summary = "Counts by status and follow-ups due for your applications")
     public StatsResponse stats(@AuthenticationPrincipal UserDetails user) {
         return applicationService.stats(user.getUsername());
+    }
+
+
+    @GetMapping(value = "/export.csv", produces = "text/csv")
+    @Operation(summary = "Download your applications as CSV")
+    public ResponseEntity<String> exportCsv(@AuthenticationPrincipal UserDetails user) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"job-applications.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(applicationService.exportCsv(user.getUsername()));
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import applications from a CSV file (dryRun=true previews only)")
+    public ImportReport importCsv(
+            @AuthenticationPrincipal UserDetails user,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean dryRun) throws IOException {
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("CSV file is empty");
+        }
+        String csvText = new String(file.getBytes(), StandardCharsets.UTF_8);
+        return applicationService.importCsv(user.getUsername(), csvText, dryRun);
     }
 
     @GetMapping("/{id}")

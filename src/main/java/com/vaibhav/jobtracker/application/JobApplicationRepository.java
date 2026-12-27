@@ -2,6 +2,7 @@ package com.vaibhav.jobtracker.application;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,8 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
             @Param("status") ApplicationStatus status,
             @Param("search") String search,
             Pageable pageable);
+
+    List<JobApplication> findByOwnerIdOrderByAppliedDateDescIdDesc(Long ownerId);
 
     long countByOwnerId(Long ownerId);
 

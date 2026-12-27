@@ -90,3 +90,13 @@ export interface ApiErrorBody {
   path: string;
   fieldErrors: Record<string, string>;
 }
+
+/** Backend ImportReport from POST /api/applications/import. */
+export interface ImportReport {
+  dryRun: boolean;
+  totalRows: number;
+  /** Rows imported — or, on a dry run, rows that would be imported. */
+  imported: number;
+  skippedDuplicates: number;
+  errors: { row: number; message: string }[];
+}

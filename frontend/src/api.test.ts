@@ -137,3 +137,51 @@ describe('api client auth handling', () => {
     await expect(api.stats()).rejects.toMatchObject({ status: 0 });
   });
 });
+describe('csv export/import client', () => {
+  it('importCsv posts multipart form data with the dryRun flag and no JSON content type', async () => {
+    tokenStore.save(auth);
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(200, { dryRun: true, totalRows: 1, imported: 1, skippedDuplicates: 0, errors: [] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const file = new File(['company,role\nAcme,Dev\n'], 'apps.csv', { type: 'text/csv' });
+
+    const report = await api.importCsv(file, true);
+
+    expect(report.imported).toBe(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/applications/import?dryRun=true');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get('file')).toBe(file);
+    expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
+  });
+
+  it('exportCsv downloads the blob as job-applications.csv', async () => {
+    tokenStore.save(auth);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('company,role\r\nAcme,Dev\r\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/csv' },
+        }),
+      ),
+    );
+    const createObjectURL = vi.fn(() => 'blob:mock');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    await api.exportCsv();
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    const link = document.querySelector('a[download="job-applications.csv"]');
+    expect(link).toBeNull(); // removed after clicking
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock');
+  });
+});

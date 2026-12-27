@@ -3,6 +3,7 @@ import type {
   ApplicationStatus,
   AuthResponse,
   JobApplication,
+  ImportReport,
   JobApplicationInput,
   PageResponse,
   StatsResponse,
@@ -84,7 +85,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     response = await fetch(`${API_BASE}${path}`, {
       ...init,
       headers: {
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.body && !(init.body instanceof FormData)
+          ? { 'Content-Type': 'application/json' }
+          : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
@@ -180,6 +183,48 @@ export const api = {
 
   deleteApplication(id: number): Promise<void> {
     return request(`/api/applications/${id}`, { method: 'DELETE' });
+  },
+
+
+  /** Downloads the CSV export (auth header needed, so no plain link). */
+  async exportCsv(): Promise<void> {
+    const token = tokenStore.get();
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/api/applications/export.csv`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {
+      throw new ApiError(
+        0,
+        'Could not reach the API. Is the backend running on http://localhost:8080?',
+      );
+    }
+    if (!response.ok) {
+      if (response.status === 401 && token) {
+        tokenStore.clear();
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
+      throw new ApiError(response.status, `Export failed (${response.status})`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'job-applications.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  importCsv(file: File, dryRun: boolean): Promise<ImportReport> {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/api/applications/import?dryRun=${dryRun}`, {
+      method: 'POST',
+      body: form,
+    });
   },
 
   stats(): Promise<StatsResponse> {

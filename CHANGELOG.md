@@ -3,6 +3,38 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — CSV export/import
+
+- **What:** Backend `GET /api/applications/export.csv` (owner-scoped,
+  RFC 4180 quoting, spreadsheet formula-injection guard) and
+  `POST /api/applications/import` (multipart upload, `?dryRun=true`
+  preview): header must include company/role, every row validated with
+  the create rules (lengths, URL scheme, status enum, ISO dates, salary
+  range), duplicates skipped on company + role + appliedDate
+  (case-insensitive, against existing rows and within the file),
+  1,000-row cap, per-row error report (`ImportReport`) instead of
+  whole-file failure. Hand-rolled `CsvSupport` parser/writer (quoted
+  commas/quotes/newlines, CRLF, BOM) — no new dependency. Frontend:
+  Export CSV button (authenticated blob download) and an import dialog
+  with mandatory dry-run preview showing to-import / duplicates /
+  row errors before confirming.
+- **Why:** Closes the CSV roadmap item; spreadsheets are where job
+  hunts actually live, so getting data in and out is table stakes —
+  and the dry-run preview makes import safe to try.
+- **Tests:** Frontend `npm test` **27/27 passed** (5 new: import dialog
+  preview→confirm, disabled states, backend error display, multipart
+  client call, export download); `npm run build` succeeded
+  (JS 286.62 kB / 89.61 kB gzip). Backend 8 new tests (37 → 45 by
+  `@Test` count: export quoting/owner scope, import
+  valid/duplicate/error rows, dry-run saves nothing, bad header/empty,
+  export→import round-trip incl. formula-guard, controller
+  download/dry-run/empty-file). `mvn` still cannot run in the build
+  sandbox (Maven Central egress blocked, SSL error on parent POM) —
+  GitHub CI is the real backend check; `CsvSupport` was compiled and
+  exercised standalone with javac as a partial check.
+- **Next:** Confirm CI green; screenshots once frontend + backend run
+  together.
+
 ## 2026-12-27 — Frontend component tests (5 → 22 tests)
 
 - **What:** Vitest + jsdom + Testing Library setup (`vitest.config.ts`,

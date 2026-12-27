@@ -316,3 +316,25 @@ h2 { margin-top: 0; font-size: 1.15rem; }
   .pipeline-bars li { grid-template-columns: 6rem 1fr 2rem; }
   .pagination { flex-wrap: wrap; }
 }
+
+/* CSV import dialog */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 14, 28, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+.dialog { width: min(560px, 100%); max-height: 90vh; overflow-y: auto; }
+.dialog h2 { margin-top: 0; }
+.import-preview {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.import-preview p { margin: 0; }
+.import-errors { margin: 0.5rem 0 0; padding-left: 1.25rem; color: var(--danger); }

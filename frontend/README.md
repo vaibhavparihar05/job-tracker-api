@@ -17,7 +17,7 @@ no mock data and no feature the API does not support.
 | --- | --- | --- |
 | `/login`, `/register` | Log in / create account, stores the JWT | `POST /api/auth/login`, `POST /api/auth/register` |
 | `/` | Dashboard: totals, pipeline bars, follow-ups due, recent applications | `GET /api/applications/stats`, `GET /api/applications` |
-| `/applications` | List with debounced search (company/role), status filter, sort, page size, pagination, delete | `GET /api/applications`, `DELETE /api/applications/{id}` |
+| `/applications` | List with debounced search (company/role), status filter, sort, page size, pagination, delete, CSV export, CSV import with dry-run preview dialog | `GET /api/applications`, `DELETE /api/applications/{id}`, `GET /api/applications/export.csv`, `POST /api/applications/import` |
 | `/applications/new` | Create an application | `POST /api/applications` |
 | `/applications/:id/edit` | Edit an application | `GET` + `PUT /api/applications/{id}` |
 | `/board` | Pipeline board by status; drag a card or use its status menu (keyboard-friendly) | `GET /api/applications` (paged through), `PATCH /api/applications/{id}/status` |
@@ -65,20 +65,21 @@ npm run build      # tsc typecheck + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
-Verified 2026-12-27: `npm install` clean, **22/22 tests passed**
+Verified 2026-12-27: `npm install` clean, **27/27 tests passed**
 (follow-up/salary formatting, API client token expiry + 401 handling,
 board status menu incl. optimistic rollback, form validation incl.
-backend `fieldErrors`), `npm run build` succeeded
-(JS ≈ 283 kB, ≈ 89 kB gzip), and `npm run preview` served the app
-shell with HTTP 200.
+backend `fieldErrors`, CSV import dialog dry-run preview flow, CSV
+export/import API client), `npm run build` succeeded
+(JS ≈ 287 kB, ≈ 90 kB gzip).
 
 ## Notes / honest limits
 
 - Salary is shown as a plain number because the API stores no currency.
 - Board and follow-up views page through the list API at 100 per page;
   fine at personal scale, not a substitute for a dedicated endpoint.
-- No charts library, no email reminders, no CSV import/export — those stay
-  on the backend roadmap until the API supports them.
+- No charts library or email reminders yet — those stay on the roadmap.
+- CSV import is capped at 1,000 rows per file by the backend; duplicates
+  (same company + role + applied date) are skipped, never overwritten.
 - Accessibility: labelled controls, visible focus, skip link, 44px touch
   targets, `prefers-reduced-motion` and dark-mode support. The board's
   drag-and-drop always has the status-menu alternative.
