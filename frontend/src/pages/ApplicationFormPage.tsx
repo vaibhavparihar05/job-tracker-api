@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api';
+import { StatusHistoryTimeline } from '../components/StatusHistoryTimeline';
 import { ErrorState, Loading } from '../components/ui';
 import { todayIso } from '../format';
 import {
@@ -248,6 +249,8 @@ export function ApplicationFormPage() {
           </div>
         </form>
       </section>
+
+      {isEdit && <StatusHistoryTimeline applicationId={Number(id)} />}
     </>
   );
 }

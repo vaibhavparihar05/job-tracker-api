@@ -49,7 +49,7 @@ const sample: AnalyticsResponse = {
       daysSinceUpdate: 26,
     },
   ],
-  note: 'Snapshot from current statuses only: conversion rates are a floor.',
+  note: 'Funnel uses recorded status history; pre-history rows remain a floor.',
 };
 
 beforeEach(() => {
@@ -66,12 +66,12 @@ function renderPage() {
 }
 
 describe('AnalyticsPage', () => {
-  it('renders funnel counts, conversion rates and the honest snapshot note', async () => {
+  it('renders funnel counts, conversion rates and the honest history note', async () => {
     renderPage();
     expect(await screen.findByText('Pipeline funnel')).toBeTruthy();
     expect(screen.getByText('60%')).toBeTruthy();
     expect(screen.getByText('67%')).toBeTruthy();
-    expect(screen.getByText(/current statuses only/)).toBeTruthy();
+    expect(screen.getByText(/recorded status history/)).toBeTruthy();
     expect(screen.getByText('Pune')).toBeTruthy();
     expect(screen.getByText(/4,00,000/)).toBeTruthy();
   });

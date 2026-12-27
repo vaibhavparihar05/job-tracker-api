@@ -21,6 +21,7 @@ import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
+import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
 import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.config.SecurityConfig;
@@ -311,7 +312,7 @@ class JobApplicationControllerTest {
                         List.of(new AnalyticsResponse.StaleApplication(
                                 1L, "Acme", "Java Developer", ApplicationStatus.APPLIED,
                                 Instant.parse("2026-12-01T10:00:00Z"), 26)),
-                        "Snapshot from current statuses only"));
+                        "Funnel uses recorded status history"));
 
         mockMvc.perform(get("/api/applications/analytics"))
                 .andExpect(status().isOk())
@@ -322,6 +323,35 @@ class JobApplicationControllerTest {
                 .andExpect(jsonPath("$.topLocations[0].location").value("Pune"))
                 .andExpect(jsonPath("$.salary.medianSalaryMin").value(400000))
                 .andExpect(jsonPath("$.staleCount").value(1))
-                .andExpect(jsonPath("$.note").value("Snapshot from current statuses only"));
+                .andExpect(jsonPath("$.note").value("Funnel uses recorded status history"));
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void historyReturnsTransitionsOldestFirst() throws Exception {
+        when(applicationService.history("vaibhav@example.com", 7L)).thenReturn(List.of(
+                new StatusHistoryResponse(1L, 7L, null, ApplicationStatus.APPLIED,
+                        Instant.parse("2026-12-20T10:00:00Z")),
+                new StatusHistoryResponse(2L, 7L, ApplicationStatus.APPLIED,
+                        ApplicationStatus.INTERVIEW, Instant.parse("2026-12-24T10:00:00Z"))));
+
+        mockMvc.perform(get("/api/applications/7/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].fromStatus").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[0].toStatus").value("APPLIED"))
+                .andExpect(jsonPath("$[1].fromStatus").value("APPLIED"))
+                .andExpect(jsonPath("$[1].toStatus").value("INTERVIEW"))
+                .andExpect(jsonPath("$[1].applicationId").value(7));
+    }
+
+    @Test
+    @WithMockUser(username = "vaibhav@example.com")
+    void historyForMissingApplicationReturns404() throws Exception {
+        when(applicationService.history("vaibhav@example.com", 99L))
+                .thenThrow(new ResourceNotFoundException("Job application 99 not found"));
+
+        mockMvc.perform(get("/api/applications/99/history"))
+                .andExpect(status().isNotFound());
     }
 }

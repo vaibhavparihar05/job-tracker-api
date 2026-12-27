@@ -3,6 +3,44 @@
 Every update recorded: date, what, why, tests, next step.
 Commit hash recorded after push.
 
+## 2026-12-27 — Status history (true funnel conversion)
+
+- **What:** New `status_history` table (Flyway `V3`, FK cascade on
+  application delete) recording every transition: creation (including CSV
+  import, `from_status` null), `PATCH /{id}/status` moves, and `PUT` edits
+  that change the status. No-op moves to the same status record nothing.
+  `GET /api/applications/{id}/history` returns one application's
+  transitions oldest first, owner-scoped (`404` for another user's id,
+  same as every other endpoint). Analytics funnel upgraded to use recorded
+  history: reached stages are the union of statuses ever held plus the
+  current status, so rejected-after-interview now credits screening and
+  interview. Frontend: status-history timeline under the edit form
+  (loads independently; a history failure shows a note, editing still
+  works), `applicationHistory` API client, `formatDateTime`.
+- **Why:** The analytics changelog entry named this as the real fix for
+  the snapshot funnel; conversion rates are only meaningful if stages
+  passed before a rejection count.
+- **Honest label:** `V3` backfills pre-existing applications with one
+  entry at their `created_at` holding their status at migration time —
+  intermediate transitions before `V3` were never recorded and are not
+  invented, so rates including those rows remain a floor. The analytics
+  `note`, the timeline hint, and both READMEs say so. Stage order still
+  implies earlier stages for rows created directly at a later stage
+  (e.g. CSV import at INTERVIEW counts as having passed screening).
+- **Tests:** Frontend `npm test` **35/35 passed** (4 new: timeline
+  render/empty/error, history API client); `npm run build` succeeded
+  (JS 293.82 kB / 91.11 kB gzip). Backend 8 new tests (51 → 59 by
+  `@Test` count: creation entry, transition vs no-op, update-only-on-change,
+  history ordering + owner 404, funnel crediting stages before rejection,
+  controller history JSON + 404). `mvn` still cannot run in the build
+  sandbox (Maven Central egress blocked; offline run fails on the
+  uncached Spring Boot parent POM) — GitHub CI is the real backend check,
+  including Flyway `V3` against PostgreSQL; brace/paren balance checked
+  on all changed Java files.
+- **Next:** Confirm CI green (59 backend tests, `V3` migration);
+  screenshots once frontend + backend run together; portfolio/profile
+  numbers then need Job Tracker 59 backend + 35 frontend.
+
 ## 2026-12-27 — Analytics (funnel, weekly volume, stale)
 
 - **What:** Backend `GET /api/applications/analytics` (owner-scoped,

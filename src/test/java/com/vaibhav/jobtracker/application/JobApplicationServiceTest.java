@@ -14,6 +14,7 @@ import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
+import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
 import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.user.AppUser;
@@ -46,6 +47,9 @@ class JobApplicationServiceTest {
     private JobApplicationRepository applicationRepository;
 
     @Mock
+    private ApplicationStatusHistoryRepository historyRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     private JobApplicationService service;
@@ -53,7 +57,7 @@ class JobApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new JobApplicationService(applicationRepository, userRepository);
+        service = new JobApplicationService(applicationRepository, historyRepository, userRepository);
         owner = new AppUser("Vaibhav Parihar", "vaibhav@example.com", "hashed");
         ReflectionTestUtils.setField(owner, "id", 1L);
         when(userRepository.findByEmailIgnoreCase("vaibhav@example.com"))
@@ -425,7 +429,7 @@ class JobApplicationServiceTest {
                 .isCloseTo(2.0 / 3.0, org.assertj.core.data.Offset.offset(1e-9));
         assertThat(result.funnel().interviewToOfferRate()).isEqualTo(0.5);
         assertThat(result.funnel().appliedToOfferRate()).isEqualTo(0.2);
-        assertThat(result.note()).contains("current statuses only");
+        assertThat(result.note()).contains("recorded status history");
     }
 
     @Test
@@ -498,10 +502,133 @@ class JobApplicationServiceTest {
     void analyticsScopesToOwner() {
         when(applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(1L))
                 .thenReturn(List.of(ownedApplication(1L, ApplicationStatus.APPLIED)));
+        when(historyRepository.findByOwnerId(1L)).thenReturn(List.of());
 
         AnalyticsResponse result = service.analytics("vaibhav@example.com");
 
         assertThat(result.totalApplications()).isEqualTo(1);
         verify(applicationRepository).findByOwnerIdOrderByAppliedDateDescIdDesc(1L);
+        verify(historyRepository).findByOwnerId(1L);
+    }
+
+    private ApplicationStatusHistory historyEntry(
+            JobApplication app, ApplicationStatus from, ApplicationStatus to, Instant at) {
+        ApplicationStatusHistory entry = new ApplicationStatusHistory(app, from, to);
+        ReflectionTestUtils.setField(entry, "changedAt", at);
+        return entry;
+    }
+
+    @Test
+    void createRecordsCreationHistoryEntry() {
+        when(applicationRepository.save(any(JobApplication.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.create("vaibhav@example.com", sampleRequest());
+
+        ArgumentCaptor<ApplicationStatusHistory> captor =
+                ArgumentCaptor.forClass(ApplicationStatusHistory.class);
+        verify(historyRepository).save(captor.capture());
+        assertThat(captor.getValue().getFromStatus()).isNull();
+        assertThat(captor.getValue().getToStatus()).isEqualTo(ApplicationStatus.APPLIED);
+    }
+
+    @Test
+    void updateStatusRecordsTransitionButNotNoOpMove() {
+        JobApplication existing = ownedApplication(7L, ApplicationStatus.APPLIED);
+        when(applicationRepository.findByIdAndOwnerId(7L, 1L)).thenReturn(Optional.of(existing));
+        when(applicationRepository.save(any(JobApplication.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateStatus("vaibhav@example.com", 7L, ApplicationStatus.SCREENING);
+        service.updateStatus("vaibhav@example.com", 7L, ApplicationStatus.SCREENING);
+
+        ArgumentCaptor<ApplicationStatusHistory> captor =
+                ArgumentCaptor.forClass(ApplicationStatusHistory.class);
+        verify(historyRepository).save(captor.capture());
+        assertThat(captor.getValue().getFromStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(captor.getValue().getToStatus()).isEqualTo(ApplicationStatus.SCREENING);
+        assertThat(captor.getValue().getApplication()).isSameAs(existing);
+    }
+
+    @Test
+    void updateRecordsHistoryOnlyWhenStatusChanges() {
+        JobApplication existing = ownedApplication(7L, ApplicationStatus.APPLIED);
+        when(applicationRepository.findByIdAndOwnerId(7L, 1L)).thenReturn(Optional.of(existing));
+        when(applicationRepository.save(any(JobApplication.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.update("vaibhav@example.com", 7L, sampleRequest());
+        verify(historyRepository, never()).save(any());
+
+        JobApplicationRequest moved = new JobApplicationRequest(
+                "Acme", "Java Developer", "Pune", null,
+                ApplicationStatus.INTERVIEW, LocalDate.of(2026, 12, 20), null, null, null, null);
+        service.update("vaibhav@example.com", 7L, moved);
+
+        ArgumentCaptor<ApplicationStatusHistory> captor =
+                ArgumentCaptor.forClass(ApplicationStatusHistory.class);
+        verify(historyRepository).save(captor.capture());
+        assertThat(captor.getValue().getFromStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(captor.getValue().getToStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+    }
+
+    @Test
+    void historyReturnsOwnedTransitionsOldestFirst() {
+        JobApplication existing = ownedApplication(7L, ApplicationStatus.INTERVIEW);
+        Instant created = Instant.parse("2026-12-20T10:00:00Z");
+        Instant moved = Instant.parse("2026-12-24T10:00:00Z");
+        when(applicationRepository.findByIdAndOwnerId(7L, 1L)).thenReturn(Optional.of(existing));
+        when(historyRepository.findByApplicationIdOrderByChangedAtAscIdAsc(7L)).thenReturn(List.of(
+                historyEntry(existing, null, ApplicationStatus.APPLIED, created),
+                historyEntry(existing, ApplicationStatus.APPLIED, ApplicationStatus.INTERVIEW, moved)));
+
+        List<StatusHistoryResponse> history = service.history("vaibhav@example.com", 7L);
+
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).fromStatus()).isNull();
+        assertThat(history.get(0).toStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(history.get(0).changedAt()).isEqualTo(created);
+        assertThat(history.get(1).fromStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(history.get(1).toStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+        assertThat(history.get(1).applicationId()).isEqualTo(7L);
+    }
+
+    @Test
+    void historyReturns404ForAnotherUsersApplication() {
+        when(applicationRepository.findByIdAndOwnerId(99L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.history("vaibhav@example.com", 99L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("99");
+        verify(historyRepository, never()).findByApplicationIdOrderByChangedAtAscIdAsc(any());
+    }
+
+    @Test
+    void analyticsFunnelCreditsStagesPassedBeforeRejection() {
+        Instant now = Instant.parse("2026-12-27T10:00:00Z");
+        JobApplication rejectedAfterInterview =
+                analyticsApp(1, ApplicationStatus.REJECTED, LocalDate.of(2026, 12, 21), "Pune", null, null, now);
+        JobApplication stillApplied =
+                analyticsApp(2, ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 22), "Pune", null, null, now);
+        List<ApplicationStatusHistory> history = List.of(
+                historyEntry(rejectedAfterInterview, null, ApplicationStatus.APPLIED, now),
+                historyEntry(rejectedAfterInterview,
+                        ApplicationStatus.APPLIED, ApplicationStatus.SCREENING, now),
+                historyEntry(rejectedAfterInterview,
+                        ApplicationStatus.SCREENING, ApplicationStatus.INTERVIEW, now),
+                historyEntry(rejectedAfterInterview,
+                        ApplicationStatus.INTERVIEW, ApplicationStatus.REJECTED, now),
+                historyEntry(stillApplied, null, ApplicationStatus.APPLIED, now));
+
+        AnalyticsResponse result = JobApplicationService.computeAnalytics(
+                List.of(rejectedAfterInterview, stillApplied),
+                history, LocalDate.of(2026, 12, 27), now);
+
+        assertThat(result.funnel().applied()).isEqualTo(2);
+        assertThat(result.funnel().screening()).isEqualTo(1);
+        assertThat(result.funnel().interview()).isEqualTo(1);
+        assertThat(result.funnel().offer()).isZero();
+        assertThat(result.funnel().appliedToScreeningRate()).isEqualTo(0.5);
+        assertThat(result.note()).contains("backfilled");
     }
 }

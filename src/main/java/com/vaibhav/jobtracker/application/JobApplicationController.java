@@ -5,12 +5,14 @@ import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.JobApplicationRequest;
 import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
+import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.application.dto.StatusUpdateRequest;
 import com.vaibhav.jobtracker.common.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.io.IOException;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -73,7 +75,7 @@ public class JobApplicationController {
 
     @GetMapping("/analytics")
     @Operation(summary = "Funnel, weekly volume, locations, salary and stale analytics "
-            + "(snapshot from current statuses)")
+            + "(funnel from recorded status history)")
     public AnalyticsResponse analytics(@AuthenticationPrincipal UserDetails user) {
         return applicationService.analytics(user.getUsername());
     }
@@ -106,6 +108,13 @@ public class JobApplicationController {
     public JobApplicationResponse get(
             @AuthenticationPrincipal UserDetails user, @PathVariable Long id) {
         return applicationService.get(user.getUsername(), id);
+    }
+
+    @GetMapping("/{id}/history")
+    @Operation(summary = "Status transitions for one of your applications, oldest first")
+    public List<StatusHistoryResponse> history(
+            @AuthenticationPrincipal UserDetails user, @PathVariable Long id) {
+        return applicationService.history(user.getUsername(), id);
     }
 
     @PutMapping("/{id}")

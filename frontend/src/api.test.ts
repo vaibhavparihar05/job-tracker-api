@@ -185,3 +185,19 @@ describe('csv export/import client', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock');
   });
 });
+
+describe('status history client', () => {
+  it('GETs the history endpoint and returns entries', async () => {
+    tokenStore.save(auth);
+    const entries = [
+      { id: 1, applicationId: 7, fromStatus: null, toStatus: 'APPLIED', changedAt: '2026-12-20T10:00:00Z' },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, entries));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.applicationHistory(7)).resolves.toEqual(entries);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('/api/applications/7/history');
+    expect(init.method ?? 'GET').toBe('GET');
+  });
+});

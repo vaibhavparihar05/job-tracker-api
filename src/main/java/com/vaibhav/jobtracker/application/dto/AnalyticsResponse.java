@@ -7,14 +7,14 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Analytics snapshot for the owner's applications.
+ * Analytics for the owner's applications.
  *
- * <p>Honest-label note: the funnel is derived from <em>current</em> statuses
- * only — there is no status-history table, so an application that was
- * rejected after interviewing counts in the total but cannot be credited to
- * the screening/interview stages it passed through. Rates are therefore a
- * floor, not a true historical conversion. The {@code note} field says so
- * in the payload itself.
+ * <p>The funnel is computed from recorded status history (Flyway V3): an
+ * application rejected after interviewing is credited to the screening and
+ * interview stages it passed. Applications created before the history table
+ * existed only have a backfilled entry at their creation time, so stages
+ * they passed earlier are not credited — rates including those rows remain
+ * a floor. The {@code note} field says so in the payload itself.
  */
 public record AnalyticsResponse(
         Instant generatedAt,

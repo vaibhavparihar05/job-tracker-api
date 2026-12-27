@@ -134,6 +134,16 @@ export interface AnalyticsResponse {
     updatedAt: string;
     daysSinceUpdate: number;
   }[];
-  /** Honest-label note from the backend (snapshot, not historical conversion). */
+  /** Honest-label note from the backend (history-based funnel; pre-history rows are a floor). */
   note: string;
+}
+
+/** Backend StatusHistoryResponse from GET /api/applications/{id}/history. */
+export interface StatusHistoryEntry {
+  id: number;
+  applicationId: number;
+  /** Null on the creation entry. */
+  fromStatus: ApplicationStatus | null;
+  toStatus: ApplicationStatus;
+  changedAt: string; // ISO Instant
 }

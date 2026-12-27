@@ -5,6 +5,7 @@ import com.vaibhav.jobtracker.application.dto.JobApplicationResponse;
 import com.vaibhav.jobtracker.application.dto.AnalyticsResponse;
 import com.vaibhav.jobtracker.application.dto.ImportReport;
 import com.vaibhav.jobtracker.application.dto.StatsResponse;
+import com.vaibhav.jobtracker.application.dto.StatusHistoryResponse;
 import com.vaibhav.jobtracker.common.PageResponse;
 import com.vaibhav.jobtracker.common.ResourceNotFoundException;
 import com.vaibhav.jobtracker.user.AppUser;
@@ -41,11 +42,15 @@ public class JobApplicationService {
             ApplicationStatus.WITHDRAWN);
 
     private final JobApplicationRepository applicationRepository;
+    private final ApplicationStatusHistoryRepository historyRepository;
     private final UserRepository userRepository;
 
     public JobApplicationService(
-            JobApplicationRepository applicationRepository, UserRepository userRepository) {
+            JobApplicationRepository applicationRepository,
+            ApplicationStatusHistoryRepository historyRepository,
+            UserRepository userRepository) {
         this.applicationRepository = applicationRepository;
+        this.historyRepository = historyRepository;
         this.userRepository = userRepository;
     }
 
@@ -54,7 +59,9 @@ public class JobApplicationService {
         AppUser owner = requireUser(ownerEmail);
         JobApplication application = new JobApplication(owner);
         applyRequest(application, request);
-        return JobApplicationResponse.from(applicationRepository.save(application));
+        JobApplication saved = applicationRepository.save(application);
+        recordTransition(saved, null, saved.getStatus());
+        return JobApplicationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -75,15 +82,43 @@ public class JobApplicationService {
     @Transactional
     public JobApplicationResponse update(String ownerEmail, Long id, JobApplicationRequest request) {
         JobApplication application = requireOwnedApplication(ownerEmail, id);
+        ApplicationStatus previousStatus = application.getStatus();
         applyRequest(application, request);
-        return JobApplicationResponse.from(applicationRepository.save(application));
+        JobApplication saved = applicationRepository.save(application);
+        if (saved.getStatus() != previousStatus) {
+            recordTransition(saved, previousStatus, saved.getStatus());
+        }
+        return JobApplicationResponse.from(saved);
     }
 
     @Transactional
     public JobApplicationResponse updateStatus(String ownerEmail, Long id, ApplicationStatus status) {
         JobApplication application = requireOwnedApplication(ownerEmail, id);
+        ApplicationStatus previousStatus = application.getStatus();
         application.setStatus(status);
-        return JobApplicationResponse.from(applicationRepository.save(application));
+        JobApplication saved = applicationRepository.save(application);
+        // A no-op move to the same status is not a transition; recording it
+        // would pad the timeline with entries where nothing changed.
+        if (status != previousStatus) {
+            recordTransition(saved, previousStatus, status);
+        }
+        return JobApplicationResponse.from(saved);
+    }
+
+    /** Status transitions for one owned application, oldest first. */
+    @Transactional(readOnly = true)
+    public List<StatusHistoryResponse> history(String ownerEmail, Long id) {
+        JobApplication application = requireOwnedApplication(ownerEmail, id);
+        return historyRepository
+                .findByApplicationIdOrderByChangedAtAscIdAsc(application.getId())
+                .stream()
+                .map(StatusHistoryResponse::from)
+                .toList();
+    }
+
+    private void recordTransition(
+            JobApplication application, ApplicationStatus from, ApplicationStatus to) {
+        historyRepository.save(new ApplicationStatusHistory(application, from, to));
     }
 
     @Transactional
@@ -124,19 +159,58 @@ public class JobApplicationService {
         AppUser owner = requireUser(ownerEmail);
         List<JobApplication> apps =
                 applicationRepository.findByOwnerIdOrderByAppliedDateDescIdDesc(owner.getId());
-        return computeAnalytics(apps, LocalDate.now(), Instant.now());
+        List<ApplicationStatusHistory> history = historyRepository.findByOwnerId(owner.getId());
+        return computeAnalytics(apps, history, LocalDate.now(), Instant.now());
+    }
+
+    /** No-history overload: funnel falls back to the current-status snapshot. */
+    static AnalyticsResponse computeAnalytics(
+            List<JobApplication> apps, LocalDate today, Instant now) {
+        return computeAnalytics(apps, List.of(), today, now);
     }
 
     static AnalyticsResponse computeAnalytics(
-            List<JobApplication> apps, LocalDate today, Instant now) {
-        long screening = countStatus(apps, ApplicationStatus.SCREENING);
-        long interview = countStatus(apps, ApplicationStatus.INTERVIEW);
-        long offer = countStatus(apps, ApplicationStatus.OFFER);
-        // Reached-stage snapshot: an application now at INTERVIEW has also
-        // passed screening; one now REJECTED/WITHDRAWN cannot be credited to
-        // stages it may have passed (no status history is stored).
-        long reachedScreening = screening + interview + offer;
-        long reachedInterview = interview + offer;
+            List<JobApplication> apps,
+            List<ApplicationStatusHistory> history,
+            LocalDate today,
+            Instant now) {
+        // Reached stages per application: every status it has ever held
+        // (recorded transitions) plus its current status. An application
+        // rejected after interviewing is now credited to screening and
+        // interview. Applications predating the history table only have a
+        // backfilled entry, so their earlier stages stay uncredited — the
+        // note in the payload says so. Stage order still implies earlier
+        // stages (INTERVIEW implies SCREENING was passed) for rows created
+        // directly at a later stage, e.g. via CSV import.
+        Map<Long, Set<ApplicationStatus>> heldByApp = new HashMap<>();
+        for (ApplicationStatusHistory entry : history) {
+            if (entry.getApplication() != null && entry.getApplication().getId() != null) {
+                heldByApp.computeIfAbsent(entry.getApplication().getId(), k -> new HashSet<>())
+                        .add(entry.getToStatus());
+            }
+        }
+        long reachedScreening = 0;
+        long reachedInterview = 0;
+        long offer = 0;
+        for (JobApplication app : apps) {
+            Set<ApplicationStatus> held =
+                    new HashSet<>(heldByApp.getOrDefault(app.getId(), Set.of()));
+            if (app.getStatus() != null) {
+                held.add(app.getStatus());
+            }
+            if (held.contains(ApplicationStatus.OFFER)) {
+                offer++;
+            }
+            if (held.contains(ApplicationStatus.INTERVIEW)
+                    || held.contains(ApplicationStatus.OFFER)) {
+                reachedInterview++;
+            }
+            if (held.contains(ApplicationStatus.SCREENING)
+                    || held.contains(ApplicationStatus.INTERVIEW)
+                    || held.contains(ApplicationStatus.OFFER)) {
+                reachedScreening++;
+            }
+        }
         AnalyticsResponse.Funnel funnel = new AnalyticsResponse.Funnel(
                 apps.size(), reachedScreening, reachedInterview, offer,
                 rate(reachedScreening, apps.size()),
@@ -211,15 +285,11 @@ public class JobApplicationService {
         return new AnalyticsResponse(
                 now, apps.size(), funnel, weeks, topLocations, salary,
                 stale.size(), staleList,
-                "Snapshot from current statuses only: no status history is stored, "
-                        + "so rejected/withdrawn applications count in the total but "
-                        + "cannot be credited to screening/interview stages they may "
-                        + "have passed. Conversion rates are a floor, not true "
-                        + "historical conversion.");
-    }
-
-    private static long countStatus(List<JobApplication> apps, ApplicationStatus status) {
-        return apps.stream().filter(app -> app.getStatus() == status).count();
+                "Funnel uses recorded status history: an application rejected "
+                        + "after interviewing is credited to the stages it passed. "
+                        + "Applications created before status history existed only "
+                        + "have a backfilled entry, so stages they passed earlier "
+                        + "are not credited and rates for those rows remain a floor.");
     }
 
     private static Double rate(long numerator, long denominator) {
@@ -315,7 +385,8 @@ public class JobApplicationService {
                 if (!dryRun) {
                     JobApplication application = new JobApplication(owner);
                     applyRequest(application, request);
-                    applicationRepository.save(application);
+                    JobApplication saved = applicationRepository.save(application);
+                    recordTransition(saved, null, saved.getStatus());
                 }
                 imported++;
             } catch (IllegalArgumentException ex) {

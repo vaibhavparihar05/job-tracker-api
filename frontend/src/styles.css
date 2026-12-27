@@ -348,3 +348,18 @@ h2 { margin-top: 0; font-size: 1.15rem; }
 .weekly-count { font-weight: 600; }
 .weekly-label { font-size: 0.72rem; color: var(--muted, #666); text-align: center; }
 .stale-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 0; }
+
+/* Status history timeline (edit page) */
+.history-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.history-entry {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 1rem; flex-wrap: wrap; padding: 0.6rem 0 0.6rem 1.1rem;
+  border-left: 2px solid var(--border); position: relative;
+}
+.history-entry::before {
+  content: ''; position: absolute; left: -5px; top: 50%;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent, #2563eb); transform: translateY(-50%);
+}
+.history-change { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.history-when { font-size: 0.88rem; }

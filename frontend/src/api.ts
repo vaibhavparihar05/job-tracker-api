@@ -8,6 +8,7 @@ import type {
   JobApplicationInput,
   PageResponse,
   StatsResponse,
+  StatusHistoryEntry,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -165,6 +166,11 @@ export const api = {
 
   getApplication(id: number): Promise<JobApplication> {
     return request(`/api/applications/${id}`);
+  },
+
+  /** Status transitions, oldest first. */
+  applicationHistory(id: number): Promise<StatusHistoryEntry[]> {
+    return request(`/api/applications/${id}/history`);
   },
 
   createApplication(input: JobApplicationInput): Promise<JobApplication> {
